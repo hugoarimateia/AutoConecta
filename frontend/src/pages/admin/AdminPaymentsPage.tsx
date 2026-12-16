@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { WalletIcon } from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Card, DashboardStat, DataTable, Select } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { PaymentItem } from '../../types';
 import { formatCurrency, formatDateTime, LABELS_MEIO_PAGAMENTO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
 
 export function AdminPaymentsPage() {
   const [payments, setPayments] = useState<PaymentItem[]>([]);
@@ -28,6 +30,13 @@ export function AdminPaymentsPage() {
     load();
   }, [status]);
 
+  const confirmedVolume = payments
+    .filter((p) => p.status === 'CONFIRMADO')
+    .reduce((sum, p) => sum + Number(p.valor_total || 0), 0);
+  const confirmedFees = payments
+    .filter((p) => p.status === 'CONFIRMADO')
+    .reduce((sum, p) => sum + Number(p.taxa_plataforma || 0), 0);
+
   return (
     <AppShell sectionTitle="Pagamentos demonstrativos">
       <div className="stack">
@@ -38,19 +47,20 @@ export function AdminPaymentsPage() {
               Transações simuladas processadas pelo MockPaymentProvider (RN04).
             </p>
           </div>
-          <select
-            aria-label="Filtrar pagamentos"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            style={{ width: 220 }}
-          >
-            <option value="">Todos os estados</option>
-            <option value="AGUARDANDO_CONFIRMACAO">Aguardando confirmação</option>
-            <option value="CONFIRMADO">Confirmado</option>
-            <option value="RECUSADO">Recusado</option>
-            <option value="CANCELADO">Cancelado</option>
-            <option value="ESTORNADO">Estornado</option>
-          </select>
+          <div style={{ width: 220, maxWidth: '100%' }}>
+            <Select
+              aria-label="Filtrar pagamentos"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todos os estados</option>
+              <option value="AGUARDANDO_CONFIRMACAO">Aguardando confirmação</option>
+              <option value="CONFIRMADO">Confirmado</option>
+              <option value="RECUSADO">Recusado</option>
+              <option value="CANCELADO">Cancelado</option>
+              <option value="ESTORNADO">Estornado</option>
+            </Select>
+          </div>
         </div>
 
         <ErrorBanner message={error} />
@@ -58,51 +68,95 @@ export function AdminPaymentsPage() {
         {loading ? (
           <LoadingState message="Carregando transações..." />
         ) : (
-          <div className="panel">
-            <div className="table-wrapper" tabIndex={0}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Transação</th>
-                    <th scope="col">Participantes</th>
-                    <th scope="col">Meio</th>
-                    <th scope="col">Bruto / Taxa / Líquido</th>
-                    <th scope="col">Estado</th>
-                    <th scope="col">Data</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((p) => (
-                    <tr key={p.id}>
-                      <td>
+          <>
+            <div className="grid g3">
+              <DashboardStat
+                label="Transações listadas"
+                value={payments.length}
+                hint="Filtro atual"
+                icon={<WalletIcon />}
+              />
+              <DashboardStat
+                label="Volume confirmado (demo)"
+                value={formatCurrency(confirmedVolume)}
+                hint="Simulação acadêmica"
+                accent
+              />
+              <DashboardStat
+                label="Taxas apuradas (demo)"
+                value={formatCurrency(confirmedFees)}
+                hint="Sem repasse financeiro real"
+              />
+            </div>
+
+            <Card>
+              <DataTable
+                caption="Transações demonstrativas"
+                rows={payments}
+                rowKey={(p) => p.id}
+                searchPlaceholder="Buscar por transação, candidato ou instrutor..."
+                searchFilter={(p, q) =>
+                  p.transacao_externa_id.toLowerCase().includes(q) ||
+                  (p.candidato_nome || '').toLowerCase().includes(q) ||
+                  (p.instrutor_nome || '').toLowerCase().includes(q)
+                }
+                columns={[
+                  {
+                    key: 'tx',
+                    header: 'Transação',
+                    render: (p) => (
+                      <div>
                         <code style={{ fontSize: 11 }}>{p.transacao_externa_id}</code>
                         <br />
                         <small>Aula #{p.agendamento_id}</small>
-                      </td>
-                      <td>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'participantes',
+                    header: 'Participantes',
+                    render: (p) => (
+                      <div>
                         {p.candidato_nome}
                         <br />
                         <small>Instrutor: {p.instrutor_nome}</small>
-                      </td>
-                      <td>{LABELS_MEIO_PAGAMENTO[p.meio_pagamento] || p.meio_pagamento}</td>
-                      <td className="number">
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'meio',
+                    header: 'Meio',
+                    render: (p) => LABELS_MEIO_PAGAMENTO[p.meio_pagamento] || p.meio_pagamento,
+                  },
+                  {
+                    key: 'valores',
+                    header: 'Bruto / Taxa / Líquido',
+                    render: (p) => (
+                      <div className="number">
                         <strong>{formatCurrency(p.valor_total)}</strong>
                         <br />
                         <small>
-                          Taxa {formatCurrency(p.taxa_plataforma)} • Líq.{' '}
+                          Taxa {formatCurrency(p.taxa_plataforma)} · Líq.{' '}
                           {formatCurrency(p.valor_liquido)}
                         </small>
-                      </td>
-                      <td>
-                        <StatusBadge status={p.status} />
-                      </td>
-                      <td className="number">{formatDateTime(p.criado_em)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Estado',
+                    render: (p) => <StatusBadge status={p.status} />,
+                  },
+                  {
+                    key: 'data',
+                    header: 'Data',
+                    align: 'right',
+                    render: (p) => <span className="number">{formatDateTime(p.criado_em)}</span>,
+                  },
+                ]}
+              />
+            </Card>
+          </>
         )}
       </div>
     </AppShell>

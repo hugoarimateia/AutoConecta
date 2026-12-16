@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Badge, Card, DataTable, Select } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { UserProfile } from '../../types';
 import { formatDateOnly } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
 
 export function AdminUsersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -38,17 +39,18 @@ export function AdminUsersPage() {
               Consulta geral de candidatos, instrutores e administradores.
             </p>
           </div>
-          <select
-            aria-label="Filtrar usuários por perfil"
-            value={perfil}
-            onChange={(e) => setPerfil(e.target.value)}
-            style={{ width: 200 }}
-          >
-            <option value="">Todos os perfis</option>
-            <option value="CANDIDATO">Candidatos</option>
-            <option value="INSTRUTOR">Instrutores</option>
-            <option value="ADMIN">Administradores</option>
-          </select>
+          <div style={{ width: 210, maxWidth: '100%' }}>
+            <Select
+              aria-label="Filtrar usuários por perfil"
+              value={perfil}
+              onChange={(e) => setPerfil(e.target.value)}
+            >
+              <option value="">Todos os perfis</option>
+              <option value="CANDIDATO">Candidatos</option>
+              <option value="INSTRUTOR">Instrutores</option>
+              <option value="ADMIN">Administradores</option>
+            </Select>
+          </div>
         </div>
 
         <ErrorBanner message={error} />
@@ -56,45 +58,59 @@ export function AdminUsersPage() {
         {loading ? (
           <LoadingState message="Carregando usuários..." />
         ) : (
-          <div className="panel">
-            <div className="table-wrapper" tabIndex={0}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Nome / E-mail</th>
-                    <th scope="col">Perfil</th>
-                    <th scope="col">Município</th>
-                    <th scope="col">Situação</th>
-                    <th scope="col">Cadastro</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td>#{u.id}</td>
-                      <td>
-                        <strong>{u.nome}</strong>
-                        <br />
-                        <small>{u.email}</small>
-                      </td>
-                      <td>
-                        <span className="chip gray">{u.perfil}</span>
-                      </td>
-                      <td>
-                        {u.municipio} – {u.uf}
-                      </td>
-                      <td>
-                        <StatusBadge status={u.status_conta} />{' '}
-                        {u.status_validacao && <StatusBadge status={u.status_validacao} />}
-                      </td>
-                      <td className="number">{formatDateOnly(u.criado_em)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <Card>
+            <DataTable
+              caption="Lista de usuários cadastrados"
+              rows={users}
+              rowKey={(u) => u.id}
+              searchPlaceholder="Buscar usuário por nome, e-mail ou município..."
+              searchFilter={(u, q) =>
+                u.nome.toLowerCase().includes(q) ||
+                u.email.toLowerCase().includes(q) ||
+                u.municipio.toLowerCase().includes(q)
+              }
+              columns={[
+                { key: 'id', header: 'ID', render: (u) => <span className="number">#{u.id}</span> },
+                {
+                  key: 'nome',
+                  header: 'Nome / E-mail',
+                  render: (u) => (
+                    <div>
+                      <strong>{u.nome}</strong>
+                      <br />
+                      <small>{u.email}</small>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'perfil',
+                  header: 'Perfil',
+                  render: (u) => <Badge tone="neutral">{u.perfil}</Badge>,
+                },
+                {
+                  key: 'municipio',
+                  header: 'Município',
+                  render: (u) => `${u.municipio} – ${u.uf}`,
+                },
+                {
+                  key: 'situacao',
+                  header: 'Situação',
+                  render: (u) => (
+                    <div className="row" style={{ gap: 6 }}>
+                      <StatusBadge status={u.status_conta} />
+                      {u.status_validacao && <StatusBadge status={u.status_validacao} />}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'criado_em',
+                  header: 'Cadastro',
+                  align: 'right',
+                  render: (u) => <span className="number">{formatDateOnly(u.criado_em)}</span>,
+                },
+              ]}
+            />
+          </Card>
         )}
       </div>
     </AppShell>

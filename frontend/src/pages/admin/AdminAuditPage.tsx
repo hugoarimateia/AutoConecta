@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { Badge, Card, DataTable, Select } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { AuditLog } from '../../types';
 import { formatDateTime } from '../../utils/format';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
 
 export function AdminAuditPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -37,21 +38,22 @@ export function AdminAuditPage() {
               Registro imutável de validações, agendamentos, pagamentos demonstrativos e denúncias.
             </p>
           </div>
-          <select
-            aria-label="Filtrar auditoria por entidade"
-            value={entidade}
-            onChange={(e) => setEntidade(e.target.value)}
-            style={{ width: 220 }}
-          >
-            <option value="">Todas as entidades</option>
-            <option value="INSTRUTOR">Instrutor</option>
-            <option value="AGENDAMENTO">Agendamento</option>
-            <option value="PAGAMENTO">Pagamento</option>
-            <option value="AVALIACAO">Avaliação</option>
-            <option value="DENUNCIA">Denúncia</option>
-            <option value="DOCUMENTO_INSTRUTOR">Documento</option>
-            <option value="USUARIO">Usuário</option>
-          </select>
+          <div style={{ width: 220, maxWidth: '100%' }}>
+            <Select
+              aria-label="Filtrar auditoria por entidade"
+              value={entidade}
+              onChange={(e) => setEntidade(e.target.value)}
+            >
+              <option value="">Todas as entidades</option>
+              <option value="INSTRUTOR">Instrutor</option>
+              <option value="AGENDAMENTO">Agendamento</option>
+              <option value="PAGAMENTO">Pagamento</option>
+              <option value="AVALIACAO">Avaliação</option>
+              <option value="DENUNCIA">Denúncia</option>
+              <option value="DOCUMENTO_INSTRUTOR">Documento</option>
+              <option value="USUARIO">Usuário</option>
+            </Select>
+          </div>
         </div>
 
         <ErrorBanner message={error} />
@@ -59,46 +61,62 @@ export function AdminAuditPage() {
         {loading ? (
           <LoadingState message="Carregando trilha de auditoria..." />
         ) : (
-          <div className="panel">
-            <div className="table-wrapper" tabIndex={0}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Data / hora</th>
-                    <th scope="col">Responsável</th>
-                    <th scope="col">Entidade</th>
-                    <th scope="col">Ação</th>
-                    <th scope="col">Detalhes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {logs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="number">{formatDateTime(log.data_hora)}</td>
-                      <td>
-                        <strong>{log.responsavel_nome}</strong>
-                        {log.responsavel_perfil && (
-                          <>
-                            <br />
-                            <small>{log.responsavel_perfil}</small>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        <span className="chip gray">
-                          {log.entidade} #{log.entidade_id}
-                        </span>
-                      </td>
-                      <td>
-                        <strong>{log.acao}</strong>
-                      </td>
-                      <td>{log.detalhes || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <Card>
+            <DataTable
+              caption="Trilha de auditoria administrativa"
+              rows={logs}
+              rowKey={(log) => log.id}
+              searchPlaceholder="Buscar por responsável, ação, entidade ou detalhes..."
+              searchFilter={(log, q) =>
+                (log.responsavel_nome || '').toLowerCase().includes(q) ||
+                log.acao.toLowerCase().includes(q) ||
+                log.entidade.toLowerCase().includes(q) ||
+                (log.detalhes || '').toLowerCase().includes(q)
+              }
+              pageSize={15}
+              columns={[
+                {
+                  key: 'data',
+                  header: 'Data / hora',
+                  render: (log) => <span className="number">{formatDateTime(log.data_hora)}</span>,
+                },
+                {
+                  key: 'responsavel',
+                  header: 'Responsável',
+                  render: (log) => (
+                    <div>
+                      <strong>{log.responsavel_nome}</strong>
+                      {log.responsavel_perfil && (
+                        <>
+                          <br />
+                          <small>{log.responsavel_perfil}</small>
+                        </>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'entidade',
+                  header: 'Entidade',
+                  render: (log) => (
+                    <Badge tone="neutral">
+                      {log.entidade} #{log.entidade_id}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: 'acao',
+                  header: 'Ação',
+                  render: (log) => <strong>{log.acao}</strong>,
+                },
+                {
+                  key: 'detalhes',
+                  header: 'Detalhes',
+                  render: (log) => log.detalhes || '—',
+                },
+              ]}
+            />
+          </Card>
         )}
       </div>
     </AppShell>
