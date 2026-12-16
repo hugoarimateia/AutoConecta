@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { installOriginScopedAccessHeaders, scopedApiGet } from './helpers/access';
+
+test.beforeEach(async ({ page }) => {
+  await installOriginScopedAccessHeaders(page);
+});
 
 const legacyPassword = process.env.DEMO_SEED_PASSWORD;
 const demoAdminPassword = process.env.DEMO_ADMIN_PASSWORD || legacyPassword;
@@ -72,7 +77,7 @@ test.describe('AutoConecta — Rotas Públicas, Fallback SPA e Segurança no Bun
     await expect(page).toHaveURL(/\/cadastro/);
     await expect(page.getByRole('button', { name: /criar conta/i })).toBeVisible();
 
-    const missingApi = await request.get('/api/rota-inexistente-e2e');
+    const missingApi = await scopedApiGet(request, '/api/rota-inexistente-e2e');
     expect(missingApi.status()).toBe(404);
     expect(missingApi.headers()['content-type']).toContain('application/json');
 
