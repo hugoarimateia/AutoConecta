@@ -31,6 +31,8 @@ const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3001/api';
 const DEMO_ADMIN_PASSWORD = process.env.DEMO_ADMIN_PASSWORD;
 const DEMO_CANDIDATE_PASSWORD = process.env.DEMO_CANDIDATE_PASSWORD;
 const DEMO_INSTRUCTOR_PASSWORD = process.env.DEMO_INSTRUCTOR_PASSWORD;
+const CF_ACCESS_CLIENT_ID = process.env.CF_ACCESS_CLIENT_ID;
+const CF_ACCESS_CLIENT_SECRET = process.env.CF_ACCESS_CLIENT_SECRET;
 
 if (!DEMO_ADMIN_PASSWORD || !DEMO_CANDIDATE_PASSWORD || !DEMO_INSTRUCTOR_PASSWORD) {
   console.error(
@@ -69,6 +71,12 @@ class Client {
       Origin: BASE_URL.startsWith('http://127.0.0.1:3001')
         ? 'http://localhost:5173'
         : new URL(BASE_URL).origin,
+      ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
+        ? {
+            'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID,
+            'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET,
+          }
+        : {}),
     };
     const cookie = Array.from(this.cookies.entries())
       .map(([k, v]) => `${k}=${v}`)

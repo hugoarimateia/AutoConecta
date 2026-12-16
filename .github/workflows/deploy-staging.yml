@@ -100,15 +100,21 @@ jobs:
         if: steps.gate.outputs.should_deploy == 'true'
         env:
           STAGING_URL: ${{ vars.STAGING_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           if [ -z "$STAGING_URL" ]; then
             echo "STAGING_BASE_URL não definida em GitHub Environment Variables; informe a URL workers.dev para smoke test."
             exit 1
           fi
-          HEALTH_BODY=$(curl -fsS "${STAGING_URL}/api/health")
+          CF_HEADERS=()
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            CF_HEADERS=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
+          fi
+          HEALTH_BODY=$(curl -fsS "${CF_HEADERS[@]}" "${STAGING_URL}/api/health")
           echo "$HEALTH_BODY" | grep -q '"database":"connected"'
-          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/candidato/buscar")
+          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${STAGING_URL}/candidato/buscar")
           [ "$STATUS_HTML" = "200" ]
-          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/api/rota-inexistente-smoke")
+          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${STAGING_URL}/api/rota-inexistente-smoke")
           [ "$STATUS_404" = "404" ]
           echo "Deploy Staging concluído com sucesso para commit ${{ github.sha }}"
