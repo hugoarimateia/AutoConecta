@@ -138,8 +138,21 @@ small {
   justify-content: space-between;
 }
 
-.stack {
+.stack,
+.stack-sm,
+.stack-lg,
+.grid {
   display: grid;
+}
+
+.stack > *,
+.stack-sm > *,
+.stack-lg > *,
+.grid > * {
+  min-width: 0;
+}
+
+.stack {
   gap: var(--space-4);
 }
 
@@ -417,8 +430,10 @@ small {
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.25;
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
   border: 1px solid transparent;
 }
 
@@ -1143,7 +1158,9 @@ textarea {
 .auth-page {
   min-height: 100dvh;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
   padding: var(--space-6) var(--space-4);
   background:
     radial-gradient(circle at top right, color-mix(in oklab, var(--accent) 14%, transparent), transparent 48%),

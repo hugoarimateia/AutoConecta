@@ -75,7 +75,8 @@ test.describe('AutoConecta — Rotas Públicas, Fallback SPA e Segurança no Bun
     await page.goto('/cadastro');
     await page.reload();
     await expect(page).toHaveURL(/\/cadastro/);
-    await expect(page.getByRole('button', { name: /criar conta/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /criar conta/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /próximo: dados pessoais/i })).toBeVisible();
 
     const missingApi = await scopedApiGet(request, '/api/rota-inexistente-e2e');
     expect(missingApi.status()).toBe(404);
@@ -97,14 +98,16 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
     const uniqueEmail = `e2e.${testInfo.project.name.toLowerCase().replace(/\s+/g, '')}.${Date.now()}@autoconecta.test`;
 
     await page.goto('/cadastro');
+    await page.getByRole('button', { name: /próximo: dados pessoais/i }).click();
     await page.locator('#reg-nome').fill('Candidato E2E Playwright');
     await page.locator('#reg-email').fill(uniqueEmail);
     await page.locator('#reg-tel').fill('(83) 99912-3456');
     await page.locator('#reg-mun').fill('Patos');
     await page.locator('#reg-uf').fill('PB');
+    await page.getByRole('button', { name: /próximo: detalhes e senha/i }).click();
     await page.locator('#reg-senha').fill(ephemeralSignupPassword);
     await page.locator('#reg-conf').fill(ephemeralSignupPassword);
-    await page.locator('input[type="checkbox"]').check();
+    await page.locator('#reg-termos').check();
     await page.getByRole('button', { name: /criar conta/i }).click();
 
     await expect(page).toHaveURL(/\/candidato/);
