@@ -1,57 +1,40 @@
-# Status da Integração Cloud & DevOps — AutoConecta V3.1/V3.2
+# Status da Integração Cloud & DevOps — AutoConecta V3.3
 
 > **Documento central de contexto técnico.** Qualquer desenvolvedor ou agente Antigravity deve consultar este arquivo para retomar o trabalho sem depender do histórico de conversa anterior.
 
 **Data da última atualização:** 15/12/2026  
-**Branch Git local:** `main` (preparado para commit inicial seguro + branches `develop` e `chore/cloud-integration`)  
-**Identidade Git configurada:** `Hugo Arimateia <hugoarimateiab@gmail.com>`  
-**Repositório remoto alvo:** `https://github.com/hugoarimateia/AutoConecta.git`  
-**Fase atual:** Endurecimento V3.1/V3.2 concluído localmente (migrations PostgreSQL, RLS granular + `autoconecta_app`, `auth-hash` sem fallback local, `wrangler.jsonc` e workflows com IDs oficiais). **Bloqueios de sessão CLI detectados** impedem o provisionamento remoto até nova autenticação pelo proprietário.
+**Branch ativa local/remota:** `chore/cloud-integration`  
+**Branches no GitHub (`https://github.com/hugoarimateia/AutoConecta.git`):** `main`, `develop`, `chore/cloud-integration` (baseline `49d56af`)  
+**Fase atual:** **GitHub, Supabase staging (`tuxqikpnzzpcnxkpupru`), role `autoconecta_app`, Edge Function `auth-hash` e Cloudflare Hyperdrive `autoconecta-staging-db` provisionados e validados.** Bloqueio único restante na conta Cloudflare impede o `wrangler secret put` e `wrangler deploy --env staging` até verificação do e-mail da conta Cloudflare.
 
 ---
 
-## 1. Identificadores Oficiais Confirmados (V3.2)
+## 1. Recursos Provisionados e Identificadores
 
-| Plataforma / Recurso | Homologação (`staging`) | Produção (`production`) |
-| :--- | :--- | :--- |
-| **GitHub Repository** | `hugoarimateia/AutoConecta` (`develop`) | `hugoarimateia/AutoConecta` (`main`) |
-| **Cloudflare Account ID** | `487c35a4b62c1de6169557f2e06528e9` | `487c35a4b62c1de6169557f2e06528e9` |
-| **Cloudflare Worker** | `autoconecta-staging` | `autoconecta-prod` |
-| **Hyperdrive** | `autoconecta-staging-db` | `autoconecta-prod-db` |
-| **Supabase Project Ref** | `tuxqikpnzzpcnxkpupru` | `jwwvzhmxciiyvfzscgjo` |
-| **Supabase Project URL** | `https://tuxqikpnzzpcnxkpupru.supabase.co` | `https://jwwvzhmxciiyvfzscgjo.supabase.co` |
-
----
-
-## 2. Etapas Concluídas Localmente (V2.0 + Endurecimento V3.1/V3.2)
-
-- **Backup e Baseline:** Backup externo mantido em `D:\Documentos\Backup\AutoConecta_baseline_20261215\` (`MANIFEST_SHA256.txt` verificado). MariaDB/XAMPP original intacto e desligado.
-- **Segurança & Código:** Zero senhas demonstrativas literais em código/bundle/workflows; `zod@^4.6.7`, `busboy@^1.6.0` (com magic bytes), `pg@^8.23.1`, `@supabase/supabase-js@^2.120.1`, `wrangler@4.173.1`.
-- **Migrations PostgreSQL Endurecidas (`supabase/migrations/`):**
-  - `20261215000001_initial_schema.sql`: 14 tabelas, 23 chaves estrangeiras, `btree_gist` (`excl_agend_instrutor_sobreposicao`), 10 triggers idempotentes (`DROP TRIGGER IF EXISTS`), RLS habilitado nas 14 tabelas e `REVOKE` seguro mesmo em Postgres CI sem roles Supabase.
-  - `20261215000002_storage_and_least_privilege.sql`: bucket privado `instructor-documents`, role `autoconecta_app` criada sem senha hardcoded com privilégios mínimos (`DELETE` restrito a `veiculos`, `disponibilidades`, `documentos_instrutor`; `auditoria` e `historico_agendamentos` apenas `SELECT`/`INSERT`) e políticas RLS explícitas sem exigir `BYPASSRLS`.
-- **Auth Alternativa A (`auth-hash` + `password.ts`):**
-  - `supabase/functions/auth-hash/index.ts`: validação obrigatória `X-Internal-Auth`, `Content-Type: application/json` (`415`), payload máx. `1024` bytes (`413`), regex estrita de bcrypt cost 10 (`/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/`), `Cache-Control: no-store` e limpeza de rate-limit.
-  - `backend/src/utils/password.ts`: timeout `8s` e **bloqueio de fallback local** em runtime Cloudflare Workers, `staging` e `production` (retorna HTTP `503` caso a Edge Function falhe).
-- **Wrangler & CI/CD:** `wrangler.jsonc` atualizado com `account_id: 487c35a4b62c1de6169557f2e06528e9`, `SUPABASE_URL` e `AUTH_HASH_FUNCTION_URL` por ambiente; `.github/workflows/{ci,deploy-staging,deploy-prod}.yml` atualizados (`supabase db push --remote`, roles/bucket no Postgres CI, smoke tests exigindo `"database":"connected"`).
+| Recurso | Homologação (`staging`) | Estado Real | Produção (`production`) — INTOCADA |
+| :--- | :--- | :--- | :--- |
+| **GitHub Repo** | `https://github.com/hugoarimateia/AutoConecta.git` | `main`, `develop`, `chore/cloud-integration` sincronizadas | Protegida / Deploy manual |
+| **Cloudflare Account** | `487c35a4b62c1de6169557f2e06528e9` (`hugo.arimateia@aluno.uepb.edu.br`) | Wrangler autenticado | Mesma conta |
+| **Hyperdrive** | `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) | **Criado** (`--caching-disabled`, `--sslmode require`, origin `autoconecta_app`) | `REPLACE_WITH_PROD_HYPERDRIVE_ID` |
+| **Supabase Project** | `tuxqikpnzzpcnxkpupru` (`Postgres 17.12`) | **Vinculado e migrado** (14 tabelas, 23 FKs, 10 triggers, `btree_gist`, RLS, bucket privado) | `jwwvzhmxciiyvfzscgjo` (**Não alterado**) |
+| **Role Postgres Runtime** | `autoconecta_app` | **Criada com `LOGIN`** e privilégios mínimos (sem `BYPASSRLS`) | Pendente de produção |
+| **Edge Function** | `auth-hash` (`https://tuxqikpnzzpcnxkpupru.supabase.co/functions/v1/auth-hash`) | **Publicada e testada** (`401/415/413/400` + `hash 175ms` / `verify 187ms`) | Pendente de produção |
+| **Cloudflare Worker** | `autoconecta-staging` | **Bloqueado por API `[code: 10034]`** (e-mail Cloudflare não verificado para Workers) | `autoconecta-prod` (**Não alterado**) |
 
 ---
 
-## 3. Bloqueios de Autenticação Remota Verificados (Ação do Proprietário)
+## 2. Único Bloqueio Atual (Intervenção do Proprietário)
 
-Durante a verificação inicial de ferramentas nesta máquina, foram confirmadas duas divergências de conta autenticada:
-
-1. **Cloudflare Wrangler (`npx wrangler whoami`):**
-   - Sessão atual autenticada na conta `hugogeeta.gamer@gmail.com` (`0d0228f378b5e4f3f63c67b4210bf3ea`), **diferente** do Account ID oficial `487c35a4b62c1de6169557f2e06528e9`.
-2. **Supabase CLI (`npx supabase projects list`):**
-   - Sessão atual (`supabase@3.6.0`) lista apenas projetos não pertencentes ao AutoConecta (`vjoodpqjzxpmrfvjbxrq`, `guppedddwnuvluhiaaas`, `hhjqlkickedbnlbuxwlo`, `auebnppzxcvtaaqqlbts`) e **não** contém `tuxqikpnzzpcnxkpupru`.
-
-Nenhum recurso remoto na Cloudflare, Supabase ou GitHub foi alterado sem autorização.
+- **Plataforma:** Cloudflare (`hugo.arimateia@aluno.uepb.edu.br`, Account ID `487c35a4b62c1de6169557f2e06528e9`).
+- **Erro observado:** `You need to verify your email address to use Workers. [code: 10034]` ao chamar `PUT /accounts/487c35a4b62c1de6169557f2e06528e9/workers/scripts/autoconecta-staging`.
+- **Ação necessária:** Abrir o e-mail de verificação enviado pela Cloudflare para `hugo.arimateia@aluno.uepb.edu.br` (ou acessar `dash.cloudflare.com` → **Profile / Preferences** → reenviar e confirmar verificação de e-mail).
 
 ---
 
-## 4. Próxima Tarefa Exata
+## 3. Próxima Tarefa Exata (Imediatamente Após Verificar o E-mail)
 
-1. Reautenticar Wrangler na conta dona de `487c35a4b62c1de6169557f2e06528e9` (`npx wrangler logout && npx wrangler login`).
-2. Reautenticar Supabase CLI na conta dona de `tuxqikpnzzpcnxkpupru` (`npx supabase logout && npx supabase login`).
-3. Autorizar push das branches `main`, `develop` e `chore/cloud-integration` para `https://github.com/hugoarimateia/AutoConecta.git`, vinculação e migration de **staging** (`tuxqikpnzzpcnxkpupru`), deploy de `auth-hash`, criação de `autoconecta-staging-db` no Hyperdrive, cadastro de secrets e deploy de `autoconecta-staging`.
+1. Gravar no Worker `autoconecta-staging` os secrets `AUTH_HASH_INTERNAL_SECRET` (mesmo valor ativo na Edge Function ou rotação simultânea em ambos), `JWT_SECRET`, `SUPABASE_SECRET_KEY`, `FRONTEND_URL` e `CORS_ALLOWED_ORIGINS`.
+2. Executar `npx wrangler deploy --env staging` e capturar a URL `https://autoconecta-staging.<subdominio>.workers.dev`.
+3. Atualizar `FRONTEND_URL` e `CORS_ALLOWED_ORIGINS` com a URL exata obtida e republicar `--env staging`.
+4. Popular massa demonstrativa fictícia em staging, validar `GET <STAGING_URL>/api/health` (`HTTP 200` com `"database":"connected"`), rodar `scripts/test-api.mjs` completo (incl. `RN02-CONC` e Storage privado), Playwright E2E e atualizar `docs/RELATORIO_PRIMEIRO_DEPLOY.md`.
+5. Cadastrar secrets/variables do Environment `staging` no GitHub e validar o pipeline `.github/workflows/deploy-staging.yml`.

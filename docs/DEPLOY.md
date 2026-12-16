@@ -34,23 +34,33 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 
 ### 2.2. Cloudflare Hyperdrive
 
-Conecte o Hyperdrive usando a **Direct Connection String** do PostgreSQL do Supabase (com usuário `autoconecta_app` e `sslmode=require`), e **não** o endpoint Supavisor:
+Conecte o Hyperdrive usando a **Direct Connection String** do PostgreSQL do Supabase (com usuário `autoconecta_app` e `sslmode=require`), e **não** o endpoint Supavisor. No Cloudflare Hyperdrive, `--sslmode verify-full` exige UUID de CA customizado (`--ca-certificate-id`); para conexão gerenciada Supabase utiliza-se `--sslmode require` com cache desabilitado (`--caching-disabled`):
 
 ```bash
-# Homologação
+# Homologação (já provisionado: e21409d1c3e64629bb91335844e15943)
 npx wrangler hyperdrive create autoconecta-staging-db \
-  --connection-string="postgres://autoconecta_app:<SENHA_STAGING>@db.<REF_STAGING>.supabase.co:5432/postgres?sslmode=require" \
-  --caching-disabled=true
+  --origin-host="db.tuxqikpnzzpcnxkpupru.supabase.co" \
+  --origin-port=5432 \
+  --database="postgres" \
+  --origin-user="autoconecta_app" \
+  --origin-password="<SENHA_FORTE_AUTOCONECTA_APP>" \
+  --caching-disabled \
+  --sslmode=require
 
-# Produção
+# Produção (executar somente mediante autorização de produção)
 npx wrangler hyperdrive create autoconecta-prod-db \
-  --connection-string="postgres://autoconecta_app:<SENHA_PROD>@db.<REF_PROD>.supabase.co:5432/postgres?sslmode=require" \
-  --caching-disabled=true
+  --origin-host="db.jwwvzhmxciiyvfzscgjo.supabase.co" \
+  --origin-port=5432 \
+  --database="postgres" \
+  --origin-user="autoconecta_app" \
+  --origin-password="<SENHA_FORTE_AUTOCONECTA_APP_PROD>" \
+  --caching-disabled \
+  --sslmode=require
 ```
 
-> **Consistência transacional:** O cache do Hyperdrive deve permanecer **desabilitado** (`--caching-disabled=true`) para não servir dados desatualizados em autenticação, agendamentos, pagamentos e auditoria.
+> **Consistência transacional:** O cache do Hyperdrive deve permanecer **desabilitado** (`--caching-disabled`) para não servir dados desatualizados em autenticação, agendamentos, pagamentos e auditoria.
 
-Após criar os recursos, substitua `REPLACE_WITH_STAGING_HYPERDRIVE_ID` e `REPLACE_WITH_PROD_HYPERDRIVE_ID` em [`wrangler.jsonc`](../wrangler.jsonc).
+Após criar o recurso de produção futuramente, substitua `REPLACE_WITH_PROD_HYPERDRIVE_ID` em [`wrangler.jsonc`](../wrangler.jsonc) mantendo o ID de staging (`e21409d1c3e64629bb91335844e15943`).
 
 ### 2.3. Secrets de Runtime no Cloudflare Workers
 
