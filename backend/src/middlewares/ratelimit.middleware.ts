@@ -1,42 +1,68 @@
+import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { getRuntimeEnv } from '../config/runtime';
+import { isWorkersRuntime } from '../config/runtime';
 import { Errors } from '../utils/errors';
+import {
+  evaluateRateLimitWindow,
+  MemoryRateLimitStore,
+  type RateLimitBucketInput,
+} from '../utils/rate-limit-window';
 
-const localBucket = new Map<string, { count: number; resetAt: number }>();
+const localStore = new MemoryRateLimitStore();
 
-export function authRateLimiter(maxRequests = 20, windowMs = 60_000) {
-  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
-    const clientIp =
-      req.get('cf-connecting-ip') ||
-      req.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      req.ip ||
-      'unknown';
-    const key = `${req.path}:${clientIp}`;
+function sha256(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
 
-    const binding = getRuntimeEnv().AUTH_RATE_LIMITER;
-    if (binding) {
-      const outcome = await binding.limit({ key });
-      if (!outcome.success) {
-        next(Errors.tooManyRequests('Muitas tentativas em sequência. Aguarde um minuto.'));
-        return;
-      }
+/**
+ * Em Cloudflare Workers, a proteção distribuída (AUTH_RATE_LIMITER + AuthRateLimiterDO SQLite)
+ * é aplicada no entrypoint `worker.ts` antes do `httpServerHandler` / bcrypt.
+ * Em ambiente Node local / CI, aplica a mesma política atômica em memória por IP + (IP + e-mail normalizado).
+ */
+export function authRateLimiter(maxRequests = 15, windowMs = 60_000) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (isWorkersRuntime()) {
       next();
       return;
     }
 
-    // Fallback local em memória apenas para desenvolvimento Node / CI
-    const now = Date.now();
-    const current = localBucket.get(key);
-    if (!current || now > current.resetAt) {
-      localBucket.set(key, { count: 1, resetAt: now + windowMs });
-      next();
+    const trustedIp = (req.ip || req.socket?.remoteAddress || 'local').trim();
+    const action = req.path.includes('register') ? 'register' : 'login';
+    const ipHash = sha256(trustedIp);
+
+    const rawEmail =
+      req.body && typeof req.body === 'object' && typeof (req.body as { email?: unknown }).email === 'string'
+        ? (req.body as { email: string }).email.trim().toLowerCase()
+        : '';
+
+    const buckets: RateLimitBucketInput[] = [
+      {
+        key: `${action}:ip:${ipHash}`,
+        limit: maxRequests,
+        windowMs,
+      },
+    ];
+
+    if (rawEmail) {
+      buckets.push({
+        key: `${action}:ip_email:${sha256(`${trustedIp}|${rawEmail}`)}`,
+        limit: Math.max(3, Math.floor(maxRequests / 2)),
+        windowMs,
+      });
+    }
+
+    const decision = evaluateRateLimitWindow(localStore, buckets, Date.now());
+    if (!decision.allowed) {
+      res.setHeader('Retry-After', String(decision.retryAfterSeconds));
+      res.setHeader('X-RateLimit-Remaining', '0');
+      next(
+        Errors.tooManyRequests(
+          `Muitas tentativas em sequência. Aguarde ${decision.retryAfterSeconds}s antes de tentar novamente.`
+        )
+      );
       return;
     }
-    current.count += 1;
-    if (current.count > maxRequests) {
-      next(Errors.tooManyRequests('Muitas tentativas em sequência. Aguarde um minuto.'));
-      return;
-    }
+
     next();
   };
 }

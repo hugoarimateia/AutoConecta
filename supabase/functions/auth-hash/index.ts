@@ -9,7 +9,8 @@
  * - Content-Type application/json estrito (HTTP 415 caso contrário)
  * - Limite estrito de payload de 1024 bytes (HTTP 413)
  * - Validação estrita de bcrypt cost 10 ($2[aby]$10$...) para evitar DoS por inflação de rounds
- * - Rate limit com limpeza de expirados e zero logs de senha/hash/secret
+ * - Rate limit local por isolate como defesa em profundidade (a proteção distribuída real ocorre na borda via AuthRateLimiterDO SQLite + X-Internal-Auth)
+ * - Zero logs de senha, hash ou secret
  */
 
 import bcrypt from 'npm:bcryptjs@2.4.3';

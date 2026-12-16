@@ -9,9 +9,23 @@ export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
+export interface DurableObjectIdLike {
+  toString(): string;
+}
+
+export interface DurableObjectStubLike {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+export interface DurableObjectNamespaceLike {
+  idFromName(name: string): DurableObjectIdLike;
+  get(id: DurableObjectIdLike): DurableObjectStubLike;
+}
+
 export interface WorkerBindings {
   HYPERDRIVE?: HyperdriveBinding;
   AUTH_RATE_LIMITER?: RateLimitBinding;
+  AUTH_RATE_LIMITER_DO?: DurableObjectNamespaceLike;
   ASSETS?: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> };
   APP_ENV?: string;
   NODE_ENV?: string;
@@ -38,6 +52,7 @@ export interface WorkerBindings {
 export interface RequestRuntimeContext {
   bindings: WorkerBindings;
   pgClient?: PoolClient | Client;
+  inTransaction?: boolean;
 }
 
 const runtimeStorage = new AsyncLocalStorage<RequestRuntimeContext>();

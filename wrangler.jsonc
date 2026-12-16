@@ -29,6 +29,22 @@
       }
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "AUTH_RATE_LIMITER_DO",
+        "class_name": "AuthRateLimiterDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AuthRateLimiterDO"
+      ]
+    }
+  ],
   "vars": {
     "APP_ENV": "development",
     "NODE_ENV": "development",
@@ -71,7 +87,15 @@
             "period": 60
           }
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "AUTH_RATE_LIMITER_DO",
+            "class_name": "AuthRateLimiterDO"
+          }
+        ]
+      }
     },
     "production": {
       "name": "autoconecta-prod",
@@ -103,7 +127,15 @@
             "period": 60
           }
         }
-      ]
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "AUTH_RATE_LIMITER_DO",
+            "class_name": "AuthRateLimiterDO"
+          }
+        ]
+      }
     }
   }
 }

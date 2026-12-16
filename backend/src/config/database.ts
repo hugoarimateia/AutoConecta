@@ -125,9 +125,35 @@ export async function execute(
 }
 
 export async function withTransaction<T>(fn: (conn: DbClient) => Promise<T>): Promise<T> {
+  const ctx = getRequestRuntimeContext();
   const { connectionString, isHyperdrive } = getActiveConnectionConfig();
 
   if (isHyperdrive) {
+    // Reutiliza o cliente já aberto no contexto da requisição para evitar um segundo handshake TLS/TCP no Workers Free
+    if (ctx && !ctx.inTransaction) {
+      let client = ctx.pgClient as Client | undefined;
+      if (!client) {
+        client = new Client({ connectionString });
+        await client.connect();
+        ctx.pgClient = client;
+      }
+      ctx.inTransaction = true;
+      try {
+        await client.query('BEGIN');
+        const result = await fn(wrapPgRunner(client));
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(async () => {
+          ctx.pgClient = undefined;
+          await client?.end().catch(() => {});
+        });
+        throw err;
+      } finally {
+        ctx.inTransaction = false;
+      }
+    }
+
     const client = new Client({ connectionString });
     await client.connect();
     try {

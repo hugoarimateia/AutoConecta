@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from 'pg';
 import { env } from '../config/env';
+import { assertSafeDatabaseTarget } from './db-guard';
 
 export async function initDatabase(): Promise<void> {
   if (!env.DATABASE_URL) {
     throw new Error('DATABASE_URL não configurada para inicializar o PostgreSQL.');
   }
+  assertSafeDatabaseTarget('db:init', env.DATABASE_URL);
 
   const migrationsDir = path.resolve(__dirname, '../../../supabase/migrations');
   if (!fs.existsSync(migrationsDir)) {

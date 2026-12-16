@@ -3,6 +3,7 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { withTransaction } from '../config/database';
 import { env } from '../config/env';
+import { assertSafeDatabaseTarget } from './db-guard';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -43,6 +44,7 @@ function ensureDemoDocument(fileName: string, content: string): { relativeKey: s
 }
 
 export async function runSeed(): Promise<void> {
+  assertSafeDatabaseTarget('db:seed', env.DATABASE_URL);
   if (env.APP_ENV === 'production' || (!process.env.APP_ENV && env.NODE_ENV === 'production')) {
     throw new Error('[DB:SEED] Operação bloqueada: seed não pode ser executado em produção.');
   }
