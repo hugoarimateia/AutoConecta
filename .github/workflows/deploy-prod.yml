@@ -61,7 +61,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy auth-hash --project-ref "${{ env.SUPABASE_PROJECT_REF_PROD }}" --no-verify-jwt
+          supabase functions deploy auth-hash --remote=${{ env.SUPABASE_PROJECT_REF_PROD }} --no-verify-jwt --use-api
 
       - name: Deploy Cloudflare Worker Produção (API + Assets)
         env:

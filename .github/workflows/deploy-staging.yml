@@ -17,6 +17,7 @@ jobs:
     name: Build, Migrations Supabase Staging e Deploy Worker Staging
     runs-on: ubuntu-latest
     environment: staging
+    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
 
     env:
       CLOUDFLARE_ACCOUNT_ID: '487c35a4b62c1de6169557f2e06528e9'
@@ -57,7 +58,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy auth-hash --project-ref "${{ env.SUPABASE_PROJECT_REF_STAGING }}" --no-verify-jwt
+          supabase functions deploy auth-hash --remote=${{ env.SUPABASE_PROJECT_REF_STAGING }} --no-verify-jwt --use-api
 
       - name: Deploy Cloudflare Worker Staging (API + Assets)
         env:

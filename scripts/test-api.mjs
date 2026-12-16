@@ -49,7 +49,7 @@ class SessionClient {
 
   async req(method, path, body, opts = {}) {
     const headers = {
-      Origin: new URL(BASE_URL).origin === 'http://127.0.0.1:8787' ? 'http://127.0.0.1:8787' : 'http://localhost:5173',
+      Origin: BASE_URL.startsWith('http://127.0.0.1:3001') ? 'http://localhost:5173' : new URL(BASE_URL).origin,
       ...(opts.headers || {}),
     };
     const cookie = this.cookieHeader();
