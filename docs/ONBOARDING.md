@@ -22,9 +22,12 @@ Este documento padroniza a configuração local e o fluxo diário de colaboraç�
 ## 2. Primeiro Setup em Máquina Nova
 
 ```bash
-# 1. Clonar o repositório (cada dev com sua própria conta GitHub)
-git clone <URL_DO_REPOSITORIO_GITHUB>
+# 1. Clonar o repositório oficial (cada dev com sua própria conta GitHub)
+git clone https://github.com/hugoarimateia/AutoConecta.git
 cd AutoConecta
+
+# 2. Garantir checkout a partir da branch de integração/homologação
+git checkout develop
 
 # 2. Configurar sua identidade Git individual (nunca compartilhar contas)
 git config user.name "Seu Nome Completo"
@@ -102,11 +105,13 @@ gitGraph
    npm run deploy:dry-run
    ```
 5. Commitar seguindo Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
-6. Enviar branch e abrir Pull Request para `develop`:
+6. Enviar branch e abrir Pull Request para `develop` (nunca direto em `main`):
    ```bash
    git push -u origin feature/nome-da-tarefa
    ```
-7. Aguardar aprovação do CI (`.github/workflows/ci.yml`) e revisão de código (`CODEOWNERS`).
+7. Aguardar aprovação do CI (`.github/workflows/ci.yml` com PostgreSQL 17 isolado) e revisão de código (`CODEOWNERS`).
+8. Após o merge aprovado em `develop`, o workflow `.github/workflows/deploy-staging.yml` (quando habilitado no repositório) aplica migrations pendentes em `tuxqikpnzzpcnxkpupru`, publica `auth-hash` e atualiza `https://autoconecta-staging.hugo-arimateia.workers.dev`.
+9. **Credenciais:** Desenvolvedores não precisam nem devem possuir credenciais administrativas de produção (`jwwvzhmxciiyvfzscgjo`). Todo desenvolvimento diário roda contra o ambiente local de cada máquina.
 
 ---
 

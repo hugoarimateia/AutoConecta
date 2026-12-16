@@ -34,7 +34,13 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 
 ### 2.2. Cloudflare Hyperdrive
 
-Conecte o Hyperdrive usando a **Direct Connection String** do PostgreSQL do Supabase (com usuário `autoconecta_app` e `sslmode=require`), e **não** o endpoint Supavisor. No Cloudflare Hyperdrive, `--sslmode verify-full` exige UUID de CA customizado (`--ca-certificate-id`); para conexão gerenciada Supabase utiliza-se `--sslmode require` com cache desabilitado (`--caching-disabled`):
+Conecte o Hyperdrive usando a **Direct Connection** do PostgreSQL do Supabase (com usuário `autoconecta_app`), e **não** o endpoint Supavisor. No Cloudflare Hyperdrive, `--sslmode verify-full` exige UUID de certificado CA customizado (`--ca-certificate-id`, erro `[code: 2007]` se omitido); portanto, homologação utiliza `--sslmode require` com `--caching-disabled`.
+
+#### Como habilitar `--sslmode verify-full` futuramente
+
+1. Baixe o certificado raiz/intermediário CA do Supabase no painel do projeto (**Project Settings → Database → SSL Configuration → Download SSL Certificate**).
+2. Envie o certificado para a Cloudflare (`npx wrangler cert upload certificate-authority --ca-cert supabase-ca.crt` ou via Cloudflare Zero Trust / Hyperdrive mTLS/CA API) para obter o `<CA_CERT_UUID>`.
+3. Atualize o Hyperdrive (`npx wrangler hyperdrive update <ID> --sslmode=verify-full --ca-certificate-id=<CA_CERT_UUID>`).
 
 ```bash
 # Homologação (já provisionado: e21409d1c3e64629bb91335844e15943)
@@ -78,6 +84,15 @@ npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
 ```
 
 Repita o procedimento para `--env production` com valores exclusivos de produção.
+
+### 2.4. URL Ativa de Homologação e Ativação no GitHub Actions
+
+- **URL real publicada em staging:** `https://autoconecta-staging.hugo-arimateia.workers.dev`
+- Para ativar o deploy recorrente em `develop` via `.github/workflows/deploy-staging.yml` mantendo produção bloqueada:
+  1. Em **Settings → Environments → `staging`**, cadastre os **Secrets**: `CLOUDFLARE_API_TOKEN`, `SUPABASE_ACCESS_TOKEN` e `SUPABASE_DB_PASSWORD_STAGING`.
+  2. No mesmo Environment `staging`, cadastre as **Variables**: `STAGING_BASE_URL=https://autoconecta-staging.hugo-arimateia.workers.dev` e `STAGING_DEPLOY_ENABLED=true`.
+  3. Mantenha **Workers Builds** desativado na Cloudflare para evitar deploys concorrentes com o GitHub Actions.
+  4. Em **GitHub Free com repositório privado**, regras obrigatórias de *branch protection* / múltiplos revisores podem ser limitadas pelo plano; mantenha `workflow_dispatch` manual com confirmação explícita em `production` e credenciais de produção separadas sob controle do proprietário.
 
 ---
 

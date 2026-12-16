@@ -43,7 +43,7 @@ function ensureDemoDocument(fileName: string, content: string): { relativeKey: s
 }
 
 export async function runSeed(): Promise<void> {
-  if (env.NODE_ENV === 'production' || env.APP_ENV === 'production') {
+  if (env.APP_ENV === 'production' || (!process.env.APP_ENV && env.NODE_ENV === 'production')) {
     throw new Error('[DB:SEED] Operação bloqueada: seed não pode ser executado em produção.');
   }
   if (!env.DEMO_MODE) {

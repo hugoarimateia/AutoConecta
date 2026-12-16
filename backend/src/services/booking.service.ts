@@ -137,6 +137,10 @@ export async function createBooking(
   const inicioSql = formatSqlDateTime(startDate);
   const fimSql = formatSqlDateTime(endDate);
 
+  // RN01 deve prevalecer antes da verificação de janela semanal de horários
+  const preCheckInstructor = await instructorRepo.findInstructorInternalById(input.instrutor_id);
+  assertInstructorEligibleRN01(preCheckInstructor);
+
   // Valida disponibilidade semanal do instrutor
   await validateWithinAvailability(input.instrutor_id, startDate, endDate);
 

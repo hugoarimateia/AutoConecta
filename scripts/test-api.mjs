@@ -640,16 +640,19 @@ async function run() {
   await test('SEC-RATELIMIT', 'Rate limiting em tentativas repetidas de login bloqueia com HTTP 429', async () => {
     const rl = new SessionClient('ratelimit');
     let hit429 = false;
-    for (let i = 0; i < 25; i += 1) {
-      const res = await rl.req(
-        'POST',
-        '/auth/login',
-        { email: 'naoexiste@autoconecta.test', senha: 'SenhaErradaQualquer' },
-        { headers: { 'X-Forwarded-For': `198.51.100.99` } }
+    for (let batch = 0; batch < 5 && !hit429; batch += 1) {
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          rl.req(
+            'POST',
+            '/auth/login',
+            { email: 'naoexiste@autoconecta.test', senha: 'SenhaErradaQualquer' },
+            { headers: { 'X-Forwarded-For': '198.51.100.99' } }
+          )
+        )
       );
-      if (res.status === 429) {
+      if (responses.some((r) => r.status === 429)) {
         hit429 = true;
-        break;
       }
     }
     assert(hit429, 'Esperado HTTP 429 após exceder limite de tentativas em /auth/login');

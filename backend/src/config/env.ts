@@ -87,7 +87,8 @@ export const env = {
   },
   get DEMO_MODE(): boolean {
     const raw = readVar('DEMO_MODE', 'false').toLowerCase();
-    if (this.APP_ENV === 'production' || this.NODE_ENV === 'production') {
+    const explicitAppEnv = readVar('APP_ENV', '');
+    if (explicitAppEnv === 'production' || (!explicitAppEnv && this.NODE_ENV === 'production')) {
       return false;
     }
     return raw === 'true';
