@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
 import { Booking, LessonLog } from '../../types';
-import { ApiError } from '../../services/api';
 import { formatDateTime, LABELS_SERVICO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 function toLocalDateTimeInput(sqlDateTime?: string | null): string {
   if (!sqlDateTime) {
@@ -18,6 +20,7 @@ function toLocalDateTimeInput(sqlDateTime?: string | null): string {
 }
 
 export function InstructorLessonLogPage() {
+  const { pushToast } = useToast();
   const [searchParams] = useSearchParams();
   const preselectedId = Number(searchParams.get('agendamento') || 0);
 
@@ -86,7 +89,9 @@ export function InstructorLessonLogPage() {
         selectedBookingId,
         horaInicioReal ? horaInicioReal.replace('T', ' ') : undefined
       );
-      setSuccess(`Início da aula #${selectedBookingId} registrado!`);
+      const msg = `Início da aula #${selectedBookingId} registrado!`;
+      setSuccess(msg);
+      pushToast(msg, 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao iniciar aula.');
@@ -112,6 +117,7 @@ export function InstructorLessonLogPage() {
       setSuccess(
         `Aula #${selectedBookingId} concluída! O relatório já está disponível no painel de progresso do candidato.`
       );
+      pushToast('Aula concluída e relatório liberado!', 'success');
       setExercicios('');
       setPontosMelhoria('');
       setObservacoes('');
@@ -143,7 +149,7 @@ export function InstructorLessonLogPage() {
           <LoadingState message="Carregando aulas confirmadas..." />
         ) : (
           <div className="grid g2">
-            <div className="panel stack">
+            <Card className="stack">
               <h2>Concluir aula confirmada</h2>
               {confirmedBookings.length === 0 ? (
                 <EmptyState
@@ -152,11 +158,8 @@ export function InstructorLessonLogPage() {
                 />
               ) : (
                 <form onSubmit={handleCompleteLesson} className="stack">
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="reg-bk">
-                      Selecione a aula confirmada
-                    </label>
-                    <select
+                  <FormField id="reg-bk" label="Selecione a aula confirmada">
+                    <Select
                       id="reg-bk"
                       value={selectedBookingId}
                       onChange={(e) => handleSelectBooking(Number(e.target.value))}
@@ -166,61 +169,53 @@ export function InstructorLessonLogPage() {
                           Aula #{b.id} — {b.candidato_nome} ({formatDateTime(b.data_hora)})
                         </option>
                       ))}
-                    </select>
-                  </div>
+                    </Select>
+                  </FormField>
 
                   {activeBooking && (
-                    <div className="panel-compact row between">
+                    <Card elevated className="row between">
                       <div>
                         <strong>{activeBooking.candidato_nome}</strong>
                         <br />
                         <small>
-                          {LABELS_SERVICO[activeBooking.tipo_servico]} •{' '}
+                          {LABELS_SERVICO[activeBooking.tipo_servico]} ·{' '}
                           {activeBooking.duracao_minutos} min
                         </small>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
+                      <Button
+                        variant="outline"
+                        size="sm"
                         disabled={busy || Boolean(activeBooking.registro_aula_id)}
                         onClick={handleStartLesson}
                       >
                         {activeBooking.registro_aula_id ? 'Aula já iniciada' : 'Registrar início'}
-                      </button>
-                    </div>
+                      </Button>
+                    </Card>
                   )}
 
                   <div className="grid g2">
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="rl-ini">
-                        Horário inicial real *
-                      </label>
-                      <input
+                    <FormField id="rl-ini" label="Horário inicial real" required>
+                      <Input
                         id="rl-ini"
                         type="datetime-local"
                         required
                         value={horaInicioReal}
                         onChange={(e) => setHoraInicioReal(e.target.value)}
                       />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="rl-fim">
-                        Horário final real *
-                      </label>
-                      <input
+                    </FormField>
+
+                    <FormField id="rl-fim" label="Horário final real" required>
+                      <Input
                         id="rl-fim"
                         type="datetime-local"
                         required
                         value={horaFimReal}
                         onChange={(e) => setHoraFimReal(e.target.value)}
                       />
-                    </div>
+                    </FormField>
                   </div>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="rl-ex">
-                      Exercícios realizados * (mín. 10 caracteres)
-                    </label>
+                  <FormField id="rl-ex" label="Exercícios realizados (mín. 10 caracteres)" required>
                     <textarea
                       id="rl-ex"
                       required
@@ -229,12 +224,9 @@ export function InstructorLessonLogPage() {
                       value={exercicios}
                       onChange={(e) => setExercicios(e.target.value)}
                     />
-                  </div>
+                  </FormField>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="rl-mel">
-                      Pontos de melhoria * (mín. 5 caracteres)
-                    </label>
+                  <FormField id="rl-mel" label="Pontos de melhoria (mín. 5 caracteres)" required>
                     <textarea
                       id="rl-mel"
                       required
@@ -243,60 +235,59 @@ export function InstructorLessonLogPage() {
                       value={pontosMelhoria}
                       onChange={(e) => setPontosMelhoria(e.target.value)}
                     />
-                  </div>
+                  </FormField>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="rl-obs">
-                      Observações adicionais (opcional)
-                    </label>
-                    <input
+                  <FormField id="rl-obs" label="Observações adicionais (opcional)">
+                    <Input
                       id="rl-obs"
                       type="text"
                       value={observacoes}
                       onChange={(e) => setObservacoes(e.target.value)}
                     />
-                  </div>
+                  </FormField>
 
                   <div className="note">
                     RN07: Registro pedagógico interno, sem validade de registro oficial junto à
                     autoridade de trânsito.
                   </div>
 
-                  <button type="submit" className="btn" disabled={busy}>
+                  <Button type="submit" loading={busy}>
                     {busy ? 'Concluindo aula...' : 'Concluir aula e liberar relatório'}
-                  </button>
+                  </Button>
                 </form>
               )}
-            </div>
+            </Card>
 
-            <div className="panel stack">
+            <Card className="stack">
               <h2>Relatórios já registrados ({logs.length})</h2>
               {logs.length === 0 ? (
                 <p className="muted">Nenhum relatório registrado ainda.</p>
               ) : (
-                logs.map((log) => (
-                  <div key={log.id} className="panel-compact stack-sm">
-                    <div className="row between">
-                      <strong>
-                        Aula #{log.agendamento_id} — {log.candidato_nome}
-                      </strong>
-                      <StatusBadge status={log.agendamento_status} />
-                    </div>
-                    <small>
-                      {formatDateTime(log.hora_inicio_real)} até {formatDateTime(log.hora_fim_real)}
-                    </small>
-                    <p className="muted" style={{ fontSize: 12.5 }}>
-                      <strong>Exercícios:</strong> {log.exercicios || 'Em andamento'}
-                    </p>
-                    {log.pontos_melhoria && (
+                <div className="stack-sm">
+                  {logs.map((log) => (
+                    <Card key={log.id} elevated className="stack-sm">
+                      <div className="row between">
+                        <strong>
+                          Aula #{log.agendamento_id} — {log.candidato_nome}
+                        </strong>
+                        <StatusBadge status={log.agendamento_status} />
+                      </div>
+                      <small>
+                        {formatDateTime(log.hora_inicio_real)} até {formatDateTime(log.hora_fim_real)}
+                      </small>
                       <p className="muted" style={{ fontSize: 12.5 }}>
-                        <strong>Melhorias:</strong> {log.pontos_melhoria}
+                        <strong>Exercícios:</strong> {log.exercicios || 'Em andamento'}
                       </p>
-                    )}
-                  </div>
-                ))
+                      {log.pontos_melhoria && (
+                        <p className="muted" style={{ fontSize: 12.5 }}>
+                          <strong>Melhorias:</strong> {log.pontos_melhoria}
+                        </p>
+                      )}
+                    </Card>
+                  ))}
+                </div>
               )}
-            </div>
+            </Card>
           </div>
         )}
       </div>

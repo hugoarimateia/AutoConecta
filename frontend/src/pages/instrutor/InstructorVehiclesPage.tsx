@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { instructorService } from '../../services/instructor.service';
-import { useAuth } from '../../contexts/AuthContext';
-import { Vehicle } from '../../types';
-import { ApiError } from '../../services/api';
 import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Button, Card, FormField, Input, Select, Switch } from '../../components/ui';
+import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
+import { instructorService } from '../../services/instructor.service';
+import { Vehicle } from '../../types';
 
 export function InstructorVehiclesPage() {
   const { user, refreshUser } = useAuth();
+  const { pushToast } = useToast();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [modelo, setModelo] = useState('');
   const [ano, setAno] = useState('2023');
@@ -54,6 +57,7 @@ export function InstructorVehiclesPage() {
       setPlaca('');
       setDocumentoInfo('');
       setSuccess('Veículo cadastrado com sucesso!');
+      pushToast('Veículo adicionado!', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao cadastrar veículo.');
@@ -68,6 +72,7 @@ export function InstructorVehiclesPage() {
     try {
       await instructorService.deleteVehicle(id);
       setSuccess('Veículo removido.');
+      pushToast('Veículo removido.', 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao remover veículo.');
@@ -82,6 +87,7 @@ export function InstructorVehiclesPage() {
       });
       await refreshUser();
       setSuccess('Preferência de atendimento sem veículo próprio atualizada.');
+      pushToast('Preferência atualizada.', 'success');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar preferência.');
     }
@@ -97,21 +103,20 @@ export function InstructorVehiclesPage() {
               Gerencie os veículos utilizados nas aulas práticas (US09).
             </p>
           </div>
-          <label className="panel-compact row" style={{ cursor: 'pointer' }}>
-            <input
-              type="checkbox"
+          <Card style={{ padding: '8px 14px' }}>
+            <Switch
               checked={Boolean(user?.atende_sem_veiculo)}
               onChange={handleToggleNoVehicle}
+              label="Também atendo no veículo do aluno"
             />
-            <span>Também atendo no veículo do aluno</span>
-          </label>
+          </Card>
         </div>
 
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
 
         <div className="grid g-asym">
-          <div className="panel stack">
+          <Card className="stack">
             <h2>Veículos cadastrados ({vehicles.length})</h2>
             {loading ? (
               <LoadingState message="Carregando veículos..." />
@@ -121,112 +126,98 @@ export function InstructorVehiclesPage() {
                 description="Cadastre seu veículo ao lado ou habilite o atendimento no veículo do aluno."
               />
             ) : (
-              vehicles.map((v) => (
-                <div key={v.id} className="panel-compact row between">
-                  <div>
-                    <strong>
-                      {v.modelo} ({v.ano})
-                    </strong>
-                    <br />
-                    <small>
-                      Placa: {v.placa} • Câmbio: {v.cambio}
-                    </small>
-                    {v.documento_info && (
-                      <>
-                        <br />
-                        <small className="green">{v.documento_info}</small>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => handleDelete(v.id)}
-                  >
-                    Remover
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-
-          <form onSubmit={handleCreate} className="panel stack" style={{ alignSelf: 'start' }}>
-            <h2>Cadastrar veículo</h2>
-            <div className="form-group">
-              <label className="form-label" htmlFor="veh-mod">
-                Modelo *
-              </label>
-              <input
-                id="veh-mod"
-                type="text"
-                required
-                placeholder="Ex.: Fiat Argo 1.0"
-                value={modelo}
-                onChange={(e) => setModelo(e.target.value)}
-              />
-            </div>
-
-            <div className="grid g2">
-              <div className="form-group">
-                <label className="form-label" htmlFor="veh-ano">
-                  Ano *
-                </label>
-                <input
-                  id="veh-ano"
-                  type="number"
-                  required
-                  min={1995}
-                  max={2027}
-                  value={ano}
-                  onChange={(e) => setAno(e.target.value)}
-                />
+              <div className="stack-sm">
+                {vehicles.map((v) => (
+                  <Card key={v.id} elevated className="row between">
+                    <div>
+                      <strong>
+                        {v.modelo} ({v.ano})
+                      </strong>
+                      <br />
+                      <small>
+                        Placa: {v.placa} · Câmbio: {v.cambio}
+                      </small>
+                      {v.documento_info && (
+                        <>
+                          <br />
+                          <small className="green">{v.documento_info}</small>
+                        </>
+                      )}
+                    </div>
+                    <Button variant="danger" size="sm" onClick={() => handleDelete(v.id)}>
+                      Remover
+                    </Button>
+                  </Card>
+                ))}
               </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="veh-placa">
-                  Placa * (Mercosul ou antiga)
-                </label>
-                <input
-                  id="veh-placa"
+            )}
+          </Card>
+
+          <Card style={{ alignSelf: 'start' }}>
+            <form onSubmit={handleCreate} className="stack">
+              <h2>Cadastrar veículo</h2>
+              <FormField id="veh-mod" label="Modelo" required>
+                <Input
+                  id="veh-mod"
                   type="text"
                   required
-                  placeholder="ABC1D23"
-                  value={placa}
-                  onChange={(e) => setPlaca(e.target.value.toUpperCase())}
+                  placeholder="Ex.: Fiat Argo 1.0"
+                  value={modelo}
+                  onChange={(e) => setModelo(e.target.value)}
                 />
+              </FormField>
+
+              <div className="grid g2">
+                <FormField id="veh-ano" label="Ano" required>
+                  <Input
+                    id="veh-ano"
+                    type="number"
+                    required
+                    min={1995}
+                    max={2027}
+                    value={ano}
+                    onChange={(e) => setAno(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField id="veh-placa" label="Placa (Mercosul ou antiga)" required>
+                  <Input
+                    id="veh-placa"
+                    type="text"
+                    required
+                    placeholder="ABC1D23"
+                    value={placa}
+                    onChange={(e) => setPlaca(e.target.value.toUpperCase())}
+                  />
+                </FormField>
               </div>
-            </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="veh-cambio">
-                Câmbio *
-              </label>
-              <select
-                id="veh-cambio"
-                value={cambio}
-                onChange={(e) => setCambio(e.target.value as 'MANUAL' | 'AUTOMATICO')}
-              >
-                <option value="MANUAL">Manual</option>
-                <option value="AUTOMATICO">Automático</option>
-              </select>
-            </div>
+              <FormField id="veh-cambio" label="Câmbio" required>
+                <Select
+                  id="veh-cambio"
+                  value={cambio}
+                  onChange={(e) => setCambio(e.target.value as 'MANUAL' | 'AUTOMATICO')}
+                >
+                  <option value="MANUAL">Manual</option>
+                  <option value="AUTOMATICO">Automático</option>
+                </Select>
+              </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="veh-doc">
-                Informações documentais (opcional)
-              </label>
-              <input
-                id="veh-doc"
-                type="text"
-                placeholder="Ex.: CRLV 2026 regular, duplo comando"
-                value={documentoInfo}
-                onChange={(e) => setDocumentoInfo(e.target.value)}
-              />
-            </div>
+              <FormField id="veh-doc" label="Informações documentais (opcional)">
+                <Input
+                  id="veh-doc"
+                  type="text"
+                  placeholder="Ex.: CRLV 2026 regular, duplo comando"
+                  value={documentoInfo}
+                  onChange={(e) => setDocumentoInfo(e.target.value)}
+                />
+              </FormField>
 
-            <button type="submit" className="btn" disabled={saving}>
-              {saving ? 'Cadastrando...' : 'Adicionar veículo'}
-            </button>
-          </form>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Cadastrando...' : 'Adicionar veículo'}
+              </Button>
+            </form>
+          </Card>
         </div>
       </div>
     </AppShell>

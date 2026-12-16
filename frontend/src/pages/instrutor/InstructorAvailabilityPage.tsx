@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { instructorService } from '../../services/instructor.service';
 import { Availability } from '../../types';
-import { ApiError } from '../../services/api';
 import { DIAS_SEMANA } from '../../utils/format';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function InstructorAvailabilityPage() {
+  const { pushToast } = useToast();
   const [items, setItems] = useState<Availability[]>([]);
   const [diaSemana, setDiaSemana] = useState('1');
   const [horaInicio, setHoraInicio] = useState('08:00');
@@ -48,6 +51,7 @@ export function InstructorAvailabilityPage() {
         regiao_atendimento: regiao.trim() || undefined,
       });
       setSuccess('Janela de disponibilidade adicionada!');
+      pushToast('Disponibilidade salva.', 'success');
       setRegiao('');
       await load();
     } catch (err) {
@@ -63,6 +67,7 @@ export function InstructorAvailabilityPage() {
     try {
       await instructorService.deleteAvailability(id);
       setSuccess('Janela removida com sucesso.');
+      pushToast('Janela removida.', 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao remover disponibilidade.');
@@ -84,7 +89,7 @@ export function InstructorAvailabilityPage() {
         <SuccessBanner message={success} />
 
         <div className="grid g-asym">
-          <div className="panel stack">
+          <Card className="stack">
             <h2>Horários configurados ({items.length})</h2>
             {loading ? (
               <LoadingState message="Carregando horários..." />
@@ -94,8 +99,8 @@ export function InstructorAvailabilityPage() {
                 description="Adicione pelo menos uma janela semanal no formulário ao lado."
               />
             ) : (
-              <div className="table-wrapper" tabIndex={0}>
-                <table className="table">
+              <div className="table-wrapper" tabIndex={0} role="region" aria-label="Horários configurados">
+                <table className="table responsive-stack">
                   <thead>
                     <tr>
                       <th scope="col">Dia da semana</th>
@@ -107,21 +112,21 @@ export function InstructorAvailabilityPage() {
                   <tbody>
                     {items.map((item) => (
                       <tr key={item.id}>
-                        <td>
+                        <td data-label="Dia da semana">
                           <strong>{DIAS_SEMANA[item.dia_semana]}</strong>
                         </td>
-                        <td className="number">
+                        <td data-label="Horário" className="number">
                           {item.hora_inicio} – {item.hora_fim}
                         </td>
-                        <td>{item.regiao_atendimento || 'Região padrão'}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
+                        <td data-label="Região">{item.regiao_atendimento || 'Região padrão'}</td>
+                        <td data-label="Ação">
+                          <Button
+                            variant="danger"
+                            size="sm"
                             onClick={() => handleDelete(item.id)}
                           >
                             Remover
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -129,72 +134,62 @@ export function InstructorAvailabilityPage() {
                 </table>
               </div>
             )}
-          </div>
+          </Card>
 
-          <form onSubmit={handleCreate} className="panel stack" style={{ alignSelf: 'start' }}>
-            <h2>Adicionar intervalo</h2>
-            <div className="form-group">
-              <label className="form-label" htmlFor="disp-dia">
-                Dia da semana
-              </label>
-              <select
-                id="disp-dia"
-                value={diaSemana}
-                onChange={(e) => setDiaSemana(e.target.value)}
-              >
-                {DIAS_SEMANA.map((label, idx) => (
-                  <option key={label} value={String(idx)}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <Card style={{ alignSelf: 'start' }}>
+            <form onSubmit={handleCreate} className="stack">
+              <h2>Adicionar intervalo</h2>
+              <FormField id="disp-dia" label="Dia da semana">
+                <Select
+                  id="disp-dia"
+                  value={diaSemana}
+                  onChange={(e) => setDiaSemana(e.target.value)}
+                >
+                  {DIAS_SEMANA.map((label, idx) => (
+                    <option key={label} value={String(idx)}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
 
-            <div className="grid g2">
-              <div className="form-group">
-                <label className="form-label" htmlFor="disp-ini">
-                  Hora inicial
-                </label>
-                <input
-                  id="disp-ini"
-                  type="time"
-                  required
-                  value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
-                />
+              <div className="grid g2">
+                <FormField id="disp-ini" label="Hora inicial" required>
+                  <Input
+                    id="disp-ini"
+                    type="time"
+                    required
+                    value={horaInicio}
+                    onChange={(e) => setHoraInicio(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField id="disp-fim" label="Hora final" required>
+                  <Input
+                    id="disp-fim"
+                    type="time"
+                    required
+                    value={horaFim}
+                    onChange={(e) => setHoraFim(e.target.value)}
+                  />
+                </FormField>
               </div>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="disp-fim">
-                  Hora final
-                </label>
-                <input
-                  id="disp-fim"
-                  type="time"
-                  required
-                  value={horaFim}
-                  onChange={(e) => setHoraFim(e.target.value)}
+              <FormField id="disp-reg" label="Região de atendimento (opcional)">
+                <Input
+                  id="disp-reg"
+                  type="text"
+                  placeholder="Ex.: Centro e zona sul"
+                  value={regiao}
+                  onChange={(e) => setRegiao(e.target.value)}
                 />
-              </div>
-            </div>
+              </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="disp-reg">
-                Região de atendimento (opcional)
-              </label>
-              <input
-                id="disp-reg"
-                type="text"
-                placeholder="Ex.: Centro e zona sul"
-                value={regiao}
-                onChange={(e) => setRegiao(e.target.value)}
-              />
-            </div>
-
-            <button type="submit" className="btn" disabled={saving}>
-              {saving ? 'Salvando...' : 'Salvar disponibilidade'}
-            </button>
-          </form>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Salvando...' : 'Salvar disponibilidade'}
+              </Button>
+            </form>
+          </Card>
         </div>
       </div>
     </AppShell>

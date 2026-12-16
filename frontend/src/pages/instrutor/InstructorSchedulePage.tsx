@@ -1,23 +1,25 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Modal } from '../../components/Modal';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Input, Tabs } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
 import { Booking } from '../../types';
-import { ApiError } from '../../services/api';
 import { formatCurrency, formatDateTime, LABELS_SERVICO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { Modal } from '../../components/Modal';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function InstructorSchedulePage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [statusFilter, setStatusFilter] = useState('');
+  const { pushToast } = useToast();
+  const [allBookings, setAllBookings] = useState<Booking[]>([]);
+  const [statusFilter, setStatusFilter] = useState('TODOS');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Modal de reagendamento
   const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
   const [novaDataHora, setNovaDataHora] = useState('');
   const [motivoReag, setMotivoReag] = useState('');
@@ -25,19 +27,51 @@ export function InstructorSchedulePage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await bookingService.list(statusFilter || undefined);
-      setBookings(res.agendamentos);
+      const res = await bookingService.list();
+      setAllBookings(res.agendamentos);
       setError(null);
     } catch {
       setError('Erro ao carregar sua agenda e solicitações.');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const bookings = useMemo(() => {
+    if (statusFilter === 'TODOS') return allBookings;
+    return allBookings.filter((b) => b.status === statusFilter);
+  }, [allBookings, statusFilter]);
+
+  const tabItems = useMemo(
+    () => [
+      { key: 'TODOS', label: 'Todos', count: allBookings.length },
+      {
+        key: 'SOLICITADO',
+        label: 'Solicitados',
+        count: allBookings.filter((b) => b.status === 'SOLICITADO').length,
+      },
+      {
+        key: 'CONFIRMADO',
+        label: 'Confirmados',
+        count: allBookings.filter((b) => b.status === 'CONFIRMADO').length,
+      },
+      {
+        key: 'REAGENDAMENTO_PROPOSTO',
+        label: 'Reagendamentos',
+        count: allBookings.filter((b) => b.status === 'REAGENDAMENTO_PROPOSTO').length,
+      },
+      {
+        key: 'CONCLUIDO',
+        label: 'Concluídos',
+        count: allBookings.filter((b) => b.status === 'CONCLUIDO').length,
+      },
+    ],
+    [allBookings]
+  );
 
   async function handleStatus(id: number, acao: 'CONFIRMAR' | 'RECUSAR' | 'CANCELAR') {
     setBusyId(id);
@@ -45,7 +79,9 @@ export function InstructorSchedulePage() {
     setSuccess(null);
     try {
       await bookingService.updateStatus(id, acao);
-      setSuccess(`Agendamento #${id} atualizado (${acao}).`);
+      const msg = `Agendamento #${id} atualizado (${acao}).`;
+      setSuccess(msg);
+      pushToast(msg, acao === 'CONFIRMAR' ? 'success' : 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao alterar estado.');
@@ -66,9 +102,9 @@ export function InstructorSchedulePage() {
         novaDataHora.replace('T', ' '),
         motivoReag.trim()
       );
-      setSuccess(
-        `Proposta de reagendamento enviada ao candidato para a aula #${rescheduleTarget.id}.`
-      );
+      const msg = `Proposta de reagendamento enviada ao candidato para a aula #${rescheduleTarget.id}.`;
+      setSuccess(msg);
+      pushToast('Proposta de reagendamento enviada.', 'success');
       setRescheduleTarget(null);
       setNovaDataHora('');
       setMotivoReag('');
@@ -86,7 +122,9 @@ export function InstructorSchedulePage() {
     setSuccess(null);
     try {
       await bookingService.respondReschedule(id, decisao);
-      setSuccess(`Resposta de reagendamento registrada para a aula #${id}.`);
+      const msg = `Resposta de reagendamento registrada para a aula #${id}.`;
+      setSuccess(msg);
+      pushToast(msg, decisao === 'ACEITAR' ? 'success' : 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao responder reagendamento.');
@@ -110,25 +148,12 @@ export function InstructorSchedulePage() {
           </Link>
         </div>
 
-        <div className="row">
-          <label className="form-label" htmlFor="ins-ag-filter">
-            Filtrar estado:
-          </label>
-          <select
-            id="ins-ag-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: 240 }}
-          >
-            <option value="">Todos os estados</option>
-            <option value="SOLICITADO">Solicitado</option>
-            <option value="CONFIRMADO">Confirmado</option>
-            <option value="REAGENDAMENTO_PROPOSTO">Reagendamento proposto</option>
-            <option value="CONCLUIDO">Concluído</option>
-            <option value="RECUSADO">Recusado</option>
-            <option value="CANCELADO">Cancelado</option>
-          </select>
-        </div>
+        <Tabs
+          ariaLabel="Filtrar agendamentos"
+          items={tabItems}
+          activeKey={statusFilter}
+          onChange={setStatusFilter}
+        />
 
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
@@ -143,19 +168,18 @@ export function InstructorSchedulePage() {
         ) : (
           <div className="stack">
             {bookings.map((b) => (
-              <article key={b.id} className="panel stack-sm">
+              <Card key={b.id} className="stack-sm">
                 <div className="row between">
                   <div>
                     <div className="row" style={{ gap: 8 }}>
                       <strong>
-                        Aula #{b.id} • {b.candidato_nome}
+                        Aula #{b.id} · {b.candidato_nome}
                       </strong>
                       <StatusBadge status={b.status} />
                     </div>
                     <small>
-                      {LABELS_SERVICO[b.tipo_servico] || b.tipo_servico} •{' '}
-                      {formatDateTime(b.data_hora)} ({b.duracao_minutos} min) •{' '}
-                      {b.ponto_encontro}
+                      {LABELS_SERVICO[b.tipo_servico] || b.tipo_servico} ·{' '}
+                      {formatDateTime(b.data_hora)} ({b.duracao_minutos} min) · {b.ponto_encontro}
                     </small>
                   </div>
                   <strong className="number" style={{ fontSize: 17 }}>
@@ -172,55 +196,54 @@ export function InstructorSchedulePage() {
                     </div>
                     {b.proposto_por === 'CANDIDATO' && (
                       <div className="row">
-                        <button
-                          type="button"
-                          className="btn btn-sm"
+                        <Button
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleRespondReschedule(b.id, 'ACEITAR')}
                         >
                           Aceitar reagendamento
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleRespondReschedule(b.id, 'RECUSAR')}
                         >
                           Recusar
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
                 )}
 
                 <div className="line" />
+
                 <div className="row between">
                   <div className="row" style={{ gap: 8 }}>
                     {b.status === 'SOLICITADO' && (
                       <>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
+                        <Button
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleStatus(b.id, 'CONFIRMAR')}
                         >
                           Aceitar aula
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleStatus(b.id, 'RECUSAR')}
                         >
                           Recusar
-                        </button>
+                        </Button>
                       </>
                     )}
 
                     {(b.status === 'SOLICITADO' || b.status === 'CONFIRMADO') && (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => {
                           setRescheduleTarget(b);
                           setNovaDataHora(b.data_hora.slice(0, 16).replace(' ', 'T'));
@@ -228,7 +251,7 @@ export function InstructorSchedulePage() {
                         }}
                       >
                         Propor reagendamento
-                      </button>
+                      </Button>
                     )}
 
                     {b.status === 'CONFIRMADO' && (
@@ -248,17 +271,17 @@ export function InstructorSchedulePage() {
                   </div>
 
                   {['SOLICITADO', 'CONFIRMADO', 'REAGENDAMENTO_PROPOSTO'].includes(b.status) && (
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       disabled={busyId === b.id}
                       onClick={() => handleStatus(b.id, 'CANCELAR')}
                     >
                       Cancelar
-                    </button>
+                    </Button>
                   )}
                 </div>
-              </article>
+              </Card>
             ))}
           </div>
         )}
@@ -273,22 +296,16 @@ export function InstructorSchedulePage() {
               O horário original ({formatDateTime(rescheduleTarget?.data_hora)}) permanece
               preservado até a resposta do candidato.
             </p>
-            <div className="form-group">
-              <label className="form-label" htmlFor="reag-dt">
-                Nova data e horário *
-              </label>
-              <input
+            <FormField id="reag-dt" label="Nova data e horário" required>
+              <Input
                 id="reag-dt"
                 type="datetime-local"
                 required
                 value={novaDataHora}
                 onChange={(e) => setNovaDataHora(e.target.value)}
               />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="reag-mot">
-                Motivo da proposta *
-              </label>
+            </FormField>
+            <FormField id="reag-mot" label="Motivo da proposta" required>
               <textarea
                 id="reag-mot"
                 required
@@ -297,18 +314,14 @@ export function InstructorSchedulePage() {
                 value={motivoReag}
                 onChange={(e) => setMotivoReag(e.target.value)}
               />
-            </div>
-            <div className="row">
-              <button type="submit" className="btn" disabled={busyId !== null}>
-                Enviar proposta
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => setRescheduleTarget(null)}
-              >
+            </FormField>
+            <div className="row between">
+              <Button variant="outline" onClick={() => setRescheduleTarget(null)}>
                 Cancelar
-              </button>
+              </Button>
+              <Button type="submit" loading={busyId !== null}>
+                Enviar proposta
+              </Button>
             </div>
           </form>
         </Modal>

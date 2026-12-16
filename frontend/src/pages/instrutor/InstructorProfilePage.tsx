@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, SuccessBanner } from '../../components/Feedback';
+import { Button, Card, FormField, Input, ThemeSwitcher } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { authService } from '../../services/auth.service';
 import { instructorService } from '../../services/instructor.service';
-import { ApiError } from '../../services/api';
-import { ErrorBanner, SuccessBanner } from '../../components/Feedback';
 
 export function InstructorProfilePage() {
   const { user, refreshUser } = useAuth();
+  const { pushToast } = useToast();
 
   const [nome, setNome] = useState(user?.nome || '');
   const [telefone, setTelefone] = useState(user?.telefone || '');
@@ -37,6 +40,7 @@ export function InstructorProfilePage() {
       ]);
       await refreshUser();
       setSuccess('Perfil profissional atualizado com sucesso!');
+      pushToast('Perfil profissional salvo.', 'success');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar perfil.');
     } finally {
@@ -50,7 +54,7 @@ export function InstructorProfilePage() {
         <div>
           <h1>Configurações do instrutor</h1>
           <p className="muted" style={{ marginTop: 4 }}>
-            Edite seus dados de contato, valor por hora, região de atuação e apresentação pública
+            Edite seus dados de contato, preferência visual, valor por hora e apresentação pública
             (US08).
           </p>
         </div>
@@ -58,107 +62,95 @@ export function InstructorProfilePage() {
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
 
-        <form onSubmit={handleSubmit} className="panel stack">
-          <div className="grid g2">
-            <div className="form-group">
-              <label className="form-label" htmlFor="ip-nome">
-                Nome completo
-              </label>
-              <input
-                id="ip-nome"
-                type="text"
-                required
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="ip-tel">
-                Telefone
-              </label>
-              <input
-                id="ip-tel"
-                type="tel"
-                required
-                value={telefone}
-                onChange={(e) => setTelefone(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid g3">
-            <div className="form-group">
-              <label className="form-label" htmlFor="ip-mun">
-                Município
-              </label>
-              <input
-                id="ip-mun"
-                type="text"
-                required
-                value={municipio}
-                onChange={(e) => setMunicipio(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="ip-uf">
-                UF
-              </label>
-              <input
-                id="ip-uf"
-                type="text"
-                required
-                maxLength={2}
-                value={uf}
-                onChange={(e) => setUf(e.target.value.toUpperCase())}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="ip-preco">
-                Preço por hora (R$)
-              </label>
-              <input
-                id="ip-preco"
-                type="number"
-                required
-                min={20}
-                max={1000}
-                step="1"
-                value={precoHora}
-                onChange={(e) => setPrecoHora(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="ip-reg">
-              Região de atuação
-            </label>
-            <input
-              id="ip-reg"
-              type="text"
-              required
-              value={regiaoAtuacao}
-              onChange={(e) => setRegiaoAtuacao(e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="ip-bio">
-              Apresentação profissional
-            </label>
-            <textarea
-              id="ip-bio"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-            />
-          </div>
-
+        <Card className="row between">
           <div>
-            <button type="submit" className="btn" disabled={saving}>
-              {saving ? 'Salvando...' : 'Salvar alterações'}
-            </button>
+            <h2>Aparência da interface</h2>
+            <small>Escolha entre acompanhar o sistema, tema claro ou tema escuro.</small>
           </div>
-        </form>
+          <ThemeSwitcher mode="full" />
+        </Card>
+
+        <Card>
+          <form onSubmit={handleSubmit} className="stack">
+            <div className="grid g2">
+              <FormField id="ip-nome" label="Nome completo" required>
+                <Input
+                  id="ip-nome"
+                  type="text"
+                  required
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                />
+              </FormField>
+
+              <FormField id="ip-tel" label="Telefone" required>
+                <Input
+                  id="ip-tel"
+                  type="tel"
+                  required
+                  value={telefone}
+                  onChange={(e) => setTelefone(e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            <div className="grid g3">
+              <FormField id="ip-mun" label="Município" required>
+                <Input
+                  id="ip-mun"
+                  type="text"
+                  required
+                  value={municipio}
+                  onChange={(e) => setMunicipio(e.target.value)}
+                />
+              </FormField>
+
+              <FormField id="ip-uf" label="UF" required>
+                <Input
+                  id="ip-uf"
+                  type="text"
+                  required
+                  maxLength={2}
+                  value={uf}
+                  onChange={(e) => setUf(e.target.value.toUpperCase())}
+                />
+              </FormField>
+
+              <FormField id="ip-preco" label="Preço por hora (R$)" required>
+                <Input
+                  id="ip-preco"
+                  type="number"
+                  required
+                  min={20}
+                  max={1000}
+                  step="1"
+                  value={precoHora}
+                  onChange={(e) => setPrecoHora(e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            <FormField id="ip-reg" label="Região de atuação" required>
+              <Input
+                id="ip-reg"
+                type="text"
+                required
+                value={regiaoAtuacao}
+                onChange={(e) => setRegiaoAtuacao(e.target.value)}
+              />
+            </FormField>
+
+            <FormField id="ip-bio" label="Apresentação profissional">
+              <textarea id="ip-bio" value={bio} onChange={(e) => setBio(e.target.value)} />
+            </FormField>
+
+            <div>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Salvando...' : 'Salvar alterações'}
+              </Button>
+            </div>
+          </form>
+        </Card>
       </div>
     </AppShell>
   );

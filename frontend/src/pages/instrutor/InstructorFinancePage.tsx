@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { WalletIcon } from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Badge, Card, DashboardStat, Select } from '../../components/ui';
 import { bookingService } from '../../services/booking.service';
 import { PaymentItem } from '../../types';
 import { formatCurrency, formatDateTime, LABELS_MEIO_PAGAMENTO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
 
 export function InstructorFinancePage() {
   const [items, setItems] = useState<PaymentItem[]>([]);
@@ -31,7 +33,7 @@ export function InstructorFinancePage() {
       if (res.resumo) setResumo(res.resumo);
       setError(null);
     } catch {
-      setError('Erro ao carregar dados financeiros do banco.');
+      setError('Erro ao carregar dados financeiros.');
     } finally {
       setLoading(false);
     }
@@ -52,10 +54,10 @@ export function InstructorFinancePage() {
           <div>
             <h1>Financeiro</h1>
             <p className="muted" style={{ marginTop: 4 }}>
-              Indicadores calculados diretamente a partir do banco de dados MySQL (US13).
+              Indicadores calculados a partir dos lançamentos registrados na plataforma (US13).
             </p>
           </div>
-          <span className="chip">Simulação acadêmica • Taxa {feePercent}%</span>
+          <Badge tone="accent">Simulação acadêmica · Taxa {feePercent}%</Badge>
         </div>
 
         <ErrorBanner message={error} />
@@ -65,24 +67,27 @@ export function InstructorFinancePage() {
         ) : (
           <>
             <div className="grid g3">
-              <div className="panel">
-                <div className="muted">Receita bruta</div>
-                <div className="metric number">{formatCurrency(resumo.receita_bruta)}</div>
-                <small>{resumo.qtd_confirmados} pagamento(s) demonstrativo(s) confirmado(s)</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Taxas da plataforma ({feePercent}%)</div>
-                <div className="metric number">{formatCurrency(resumo.total_taxas)}</div>
-                <small>Percentual demonstrativo configurável</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Valor líquido</div>
-                <div className="metric number yellow">{formatCurrency(resumo.valor_liquido)}</div>
-                <small>Receita bruta menos taxas (repasse demonstrativo)</small>
-              </div>
+              <DashboardStat
+                label="Receita bruta"
+                value={formatCurrency(resumo.receita_bruta)}
+                hint={`${resumo.qtd_confirmados} pagamento(s) demonstrativo(s) confirmado(s)`}
+                icon={<WalletIcon />}
+              />
+              <DashboardStat
+                label={`Taxas da plataforma (${feePercent}%)`}
+                value={formatCurrency(resumo.total_taxas)}
+                hint="Percentual demonstrativo configurável"
+              />
+              <DashboardStat
+                label="Valor líquido"
+                value={formatCurrency(resumo.valor_liquido)}
+                hint="Receita bruta menos taxas (repasse demonstrativo)"
+                icon={<WalletIcon />}
+                accent
+              />
             </div>
 
-            <div className="panel stack">
+            <Card className="stack">
               <h2>Situação demonstrativa dos repasses</h2>
               <div className="row between">
                 <span>Confirmado (simulado)</span>
@@ -97,30 +102,31 @@ export function InstructorFinancePage() {
                 <strong className="number">{formatCurrency(resumo.total_pendente)}</strong>
               </div>
               <div className="bar">
-                <span style={{ width: `${pendingPct}%`, background: '#85878e' }} />
+                <span style={{ width: `${pendingPct}%`, background: 'var(--border-strong)' }} />
               </div>
 
               <div className="note">
                 Nenhum pagamento ou repasse bancário real é realizado neste ambiente acadêmico (RN04).
               </div>
-            </div>
+            </Card>
 
-            <div className="panel stack">
+            <Card className="stack">
               <div className="row between">
                 <h2>Histórico de pagamentos ({items.length})</h2>
-                <select
-                  aria-label="Filtrar pagamentos por estado"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  style={{ width: 230 }}
-                >
-                  <option value="">Todos os estados</option>
-                  <option value="CONFIRMADO">Confirmado</option>
-                  <option value="AGUARDANDO_CONFIRMACAO">Aguardando confirmação</option>
-                  <option value="RECUSADO">Recusado</option>
-                  <option value="CANCELADO">Cancelado</option>
-                  <option value="ESTORNADO">Estornado</option>
-                </select>
+                <div style={{ width: 230, maxWidth: '100%' }}>
+                  <Select
+                    aria-label="Filtrar pagamentos por estado"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="">Todos os estados</option>
+                    <option value="CONFIRMADO">Confirmado</option>
+                    <option value="AGUARDANDO_CONFIRMACAO">Aguardando confirmação</option>
+                    <option value="RECUSADO">Recusado</option>
+                    <option value="CANCELADO">Cancelado</option>
+                    <option value="ESTORNADO">Estornado</option>
+                  </Select>
+                </div>
               </div>
 
               {items.length === 0 ? (
@@ -129,8 +135,8 @@ export function InstructorFinancePage() {
                   description="Pagamentos demonstrativos vinculados às suas aulas aparecerão aqui."
                 />
               ) : (
-                <div className="table-wrapper" tabIndex={0}>
-                  <table className="table">
+                <div className="table-wrapper" tabIndex={0} role="region" aria-label="Histórico financeiro">
+                  <table className="table responsive-stack">
                     <thead>
                       <tr>
                         <th scope="col">Aula / Candidato</th>
@@ -144,26 +150,30 @@ export function InstructorFinancePage() {
                     <tbody>
                       {items.map((p) => (
                         <tr key={p.id}>
-                          <td>
+                          <td data-label="Aula / Candidato">
                             <strong>
-                              Aula #{p.agendamento_id} • {p.candidato_nome}
+                              Aula #{p.agendamento_id} · {p.candidato_nome}
                             </strong>
                             <br />
                             <small>{formatDateTime(p.agendamento_data_hora)}</small>
                           </td>
-                          <td>{LABELS_MEIO_PAGAMENTO[p.meio_pagamento] || p.meio_pagamento}</td>
-                          <td className="number">{formatCurrency(p.valor_total)}</td>
-                          <td className="number">
+                          <td data-label="Meio">
+                            {LABELS_MEIO_PAGAMENTO[p.meio_pagamento] || p.meio_pagamento}
+                          </td>
+                          <td data-label="Valor bruto" className="number">
+                            {formatCurrency(p.valor_total)}
+                          </td>
+                          <td data-label="Taxa" className="number">
                             {p.status === 'CONFIRMADO' ? formatCurrency(p.taxa_plataforma) : '—'}
                           </td>
-                          <td className="number">
+                          <td data-label="Líquido" className="number">
                             {p.status === 'CONFIRMADO' ? (
                               <strong className="yellow">{formatCurrency(p.valor_liquido)}</strong>
                             ) : (
                               '—'
                             )}
                           </td>
-                          <td>
+                          <td data-label="Estado">
                             <StatusBadge status={p.status} />
                           </td>
                         </tr>
@@ -172,7 +182,7 @@ export function InstructorFinancePage() {
                   </table>
                 </div>
               )}
-            </div>
+            </Card>
           </>
         )}
       </div>
