@@ -1,54 +1,59 @@
-# AutoConecta — Plataforma Full-Stack V2.0 (UEPB)
+# AutoConecta — Plataforma Full-Stack V3.6 (UEPB)
 
 O **AutoConecta** é uma plataforma web acadêmica desenvolvida na **Universidade Estadual da Paraíba (UEPB)** para conectar candidatos em busca de aulas práticas de direção a instrutores verificados, com agendamento sem conflitos de horário (RN02), registro pedagógico de aulas, avaliações pós-conclusão (RN06), comunicação autorizada, pagamentos demonstrativos (`MockPaymentProvider`) e painel administrativo auditável.
 
-Na **V2.0**, o projeto foi modernizado para desenvolvimento colaborativo entre **4+ desenvolvedores** em **Windows, Linux e macOS** sobre a infraestrutura alvo:
+Na linha **V2.0 → V3.6**, o projeto foi estruturado para desenvolvimento colaborativo entre **4+ desenvolvedores** em **Windows, Linux e macOS** sobre a infraestrutura oficial:
 
-**Desenvolvedores locais → Git & GitHub → GitHub Actions → Cloudflare Workers (Static Assets + Express API + Hyperdrive) → Supabase (PostgreSQL + Storage Privado + Edge Functions)**.
+**Desenvolvedores locais → Git & GitHub → GitHub Actions → Cloudflare Workers Full-Stack (Static Assets + Express API + Durable Object SQLite `AuthRateLimiterDO` + Hyperdrive) → Supabase (PostgreSQL 17 + Storage Privado + Edge Function `auth-hash`)**.
 
 ---
 
-## Stack Tecnológica V2.0
+## Stack Tecnológica Atual
 
 - **Front-end:** React 19, TypeScript, Vite 6, React Router 7, CSS modular com design tokens oficiais (`#101113`, `#1B1C20`, `#2D2F35`, `#FFCA16`), Fetch API com cookies `HttpOnly` e cabeçalho `X-CSRF-Token`.
-- **Back-end / Edge Runtime:** Express 4 adaptado ao runtime Cloudflare Workers (`cloudflare:node` + `httpServerHandler` em `backend/src/worker.ts`, preservando `backend/src/server.ts` para Node local), TypeScript, driver `pg`, `zod` v4, `bcryptjs`, `jsonwebtoken`, `cookie-parser`, `helmet`, `cors`, `busboy` (upload em memória com verificação de magic bytes), `@supabase/supabase-js`.
-- **Banco de Dados & Storage:** Supabase PostgreSQL (14 tabelas relacionais, 23 chaves estrangeiras, constraint `btree_gist` para RN02 e RLS restritivo em `supabase/migrations/`), Cloudflare Hyperdrive (sem cache de leitura para consistência transacional) e bucket privado `instructor-documents`.
+- **Back-end / Edge Runtime:** Express 4 adaptado ao Cloudflare Workers (`cloudflare:node` + `httpServerHandler` em [`backend/src/worker.ts`](backend/src/worker.ts), preservando [`backend/src/server.ts`](backend/src/server.ts) para Node local), TypeScript, driver `pg`, `zod` v4, `bcryptjs`, `jsonwebtoken`, `cookie-parser`, `helmet`, `cors`, `busboy` (validação MIME/magic bytes em memória), `@supabase/supabase-js`.
+- **Rate Limiting Distribuído:** Camada 1 (`AUTH_RATE_LIMITER`) + Camada 2 autoritativa no Durable Object SQLite [`AuthRateLimiterDO`](backend/src/durable-objects/auth-rate-limiter.do.ts) (compatível com plano Workers Free) com chaves SHA-256 por `cf-connecting-ip` e `(ip + e-mail normalizado)`, `Retry-After` e modo fail-closed `503`.
+- **Banco de Dados & Storage:** Supabase PostgreSQL 17 (14 tabelas, 23 chaves estrangeiras, 10 triggers, 47 índices, constraint `btree_gist` `excl_agend_instrutor_sobreposicao` para RN02, RLS nas 14 tabelas, role restrita `autoconecta_app`), Cloudflare Hyperdrive sem cache (`--caching-disabled`) e bucket privado `instructor-documents`.
 
 ---
 
 ## Pré-requisitos (Windows / Linux / macOS)
 
-- **Node.js** `>= 20` (`.nvmrc` fixado em `24`) e **npm** `>= 10`
+- **Node.js** `24 LTS` (`.nvmrc` fixado em `24`; mínimo `>= 20.0.0`) e **npm** `>= 10.0.0`
 - **Git** configurado com sua conta individual do GitHub
-- **Docker** + **Supabase CLI** (para executar banco PostgreSQL e Storage locais isolados por desenvolvedor)
-- **Wrangler CLI** (instalado localmente nas `devDependencies` raiz para `npm run dev:worker` e `npm run deploy:dry-run`)
+- **Docker** + **Supabase CLI** (recomendado para banco PostgreSQL e Storage locais isolados por desenvolvedor, ou PostgreSQL 17 local)
+- **Wrangler CLI** (`4.173.1` em `devDependencies`) e **Playwright** (`@playwright/test@1.66.0` em `devDependencies`)
 
 ---
 
 ## Início Rápido (Desenvolvedores)
 
 ```bash
-# 1. Instalar dependências reproduzíveis nos três pacotes
-npm run install:all
+# 1. Clonar a branch integrada (após merge do PR em develop)
+git clone https://github.com/hugoarimateia/AutoConecta.git
+cd AutoConecta
+git checkout develop
 
-# 2. Copiar arquivos de ambiente local (nunca versionados)
-cp .env.example .env
-cp .dev.vars.example .dev.vars
+# 2. Setup automático multiplataforma (gera .env com JWT_SECRET aleatório e instala pacotes)
+npm run setup:local
 
-# 3. Verificar pré-requisitos locais
+# 3. Verificar ambiente local
 npm run env:check
 
-# 4. Subir Supabase local (requer Docker + Supabase CLI)
+# 4. Subir Supabase local isolado (com Docker) ou apontar DATABASE_URL no .env para PostgreSQL 17 local
 npm run supabase:start
 
-# 5. Definir DEMO_SEED_PASSWORD no .env e aplicar migrations + seed local
+# 5. Definir DEMO_ADMIN_PASSWORD, DEMO_CANDIDATE_PASSWORD e DEMO_INSTRUCTOR_PASSWORD no .env
+#    e aplicar migrations + seed local (seed preserva senhas existentes salvo RESET_DEMO_PASSWORDS=true)
 npm run db:migrate
 npm run db:seed
 
-# 6. Executar em modo desenvolvimento (Node + Vite) ou runtime Workers (Wrangler)
-npm run dev          # http://localhost:5173 (web) + http://localhost:3001 (API)
-npm run build        # Gera dist do backend e frontend/dist
-npm run dev:worker   # http://localhost:8787 (Worker único full-stack com Static Assets)
+# 6. Executar e validar
+npm run dev                  # http://localhost:5173 (web) + http://localhost:3001 (API)
+npm run typecheck            # Verificação TypeScript estrita
+npm run build                # Build backend + frontend
+npm run test:ratelimit       # Testes determinísticos do motor de rate limiting
+npm run deploy:dry-run       # Valida bundle Workers + Assets + bindings sem publicar
 ```
 
 ---
@@ -57,49 +62,47 @@ npm run dev:worker   # http://localhost:8787 (Worker único full-stack com Stati
 
 | Comando | Finalidade |
 | :--- | :--- |
+| `npm run setup:local` | Assistente multiplataforma: valida ferramentas, cria `.env` seguro e executa `npm run install:all` |
 | `npm run install:all` | Executa `npm ci` na raiz, `backend/` e `frontend/` |
 | `npm run env:check` | Valida Node, npm, Git, Docker, Supabase CLI, `.env` e `.dev.vars` |
 | `npm run typecheck` | Verificação TypeScript estrita (`backend` + `frontend`) |
 | `npm run build` | Compila `backend/dist` e `frontend/dist` |
-| `npm run db:migrate` | Aplica `supabase/migrations/*.sql` em `DATABASE_URL` |
-| `npm run db:seed` | Popula dados demonstrativos usando `DEMO_SEED_PASSWORD` (bloqueado em produção) |
+| `npm run db:migrate` | Aplica `supabase/migrations/*.sql` em `DATABASE_URL` (com guarda anti-remoto/produção) |
+| `npm run db:seed` | Popula dados demonstrativos usando `DEMO_*_PASSWORD` (preserva `senha_hash` existente e bloqueia produção) |
 | `npm run dev:worker` | Sobe o Worker full-stack local no `workerd` (`http://localhost:8787`) |
 | `npm run deploy:dry-run` | Valida bundle completo + assets + bindings Wrangler sem publicar |
-| `npm test` | Executa a suíte integrada da API (`scripts/test-api.mjs`, exige `DEMO_SEED_PASSWORD`) |
-| `npm run test:e2e` | Executa testes Playwright desktop e mobile (`tests/e2e/autoconecta.spec.ts`) |
+| `npm run test:ratelimit` | Executa os `6` testes determinísticos de janela/concorrência do rate limiter |
+| `npm test` | Executa a suíte integrada completa da API (`scripts/test-api.mjs`) |
+| `npm run test:e2e` | Executa testes Playwright headless Desktop e Mobile (`tests/e2e/autoconecta.spec.ts`) |
+| `npm run verify:demo-accounts` | Valida login das 10 contas oficiais, RBAC e bloqueios RN01 (`PENDENTE`/`RECUSADO`) |
 | `npm run audit:all` | Audita vulnerabilidades (`high`/`critical`) nos 3 `package.json` |
 
 ---
 
-## Contas Demonstrativas (Somente Local / Homologação)
+## Contas Demonstrativas Oficiais (Somente Local / Homologação)
 
-A senha das contas demonstrativas não fica mais armazenada no código-fonte nem no bundle público; ela é injetada exclusivamente via variável de ambiente `DEMO_SEED_PASSWORD` durante a execução local de `npm run db:seed`:
+Nenhuma senha é gravada no código-fonte ou no bundle público; o `seed.ts` lê `DEMO_ADMIN_PASSWORD`, `DEMO_CANDIDATE_PASSWORD` e `DEMO_INSTRUCTOR_PASSWORD` via ambiente e preserva senhas já cadastradas salvo quando `RESET_DEMO_PASSWORDS=true`:
 
 - **Administrador:** `admin@autoconecta.test`
-- **Candidato:** `candidato@autoconecta.test`
-- **Candidato 2:** `candidato2@autoconecta.test`
-- **Instrutor Aprovado:** `instrutor@autoconecta.test`
-- **Instrutor Pendente:** `pendente@autoconecta.test`
-- **Instrutor Recusado:** `recusado@autoconecta.test`
+- **Candidatos:** `candidato@autoconecta.test`, `candidato2@autoconecta.test`
+- **Instrutores Aprovados:** `instrutor@autoconecta.test` .. `instrutor5@autoconecta.test`
+- **Instrutor Pendente / Recusado (RN01):** `pendente@autoconecta.test`, `recusado@autoconecta.test`
 
 ---
 
-## Procedimento Legado (V1.0 XAMPP — Somente Referência Histórica)
+## Documentação Técnica, Cloud e Auditoria V4.0
 
-O protótipo acadêmico original utilizava MariaDB/MySQL via XAMPP (`iniciar.bat` e [`database/legacy/schema_mariadb.sql`](database/legacy/schema_mariadb.sql)). Na V2.0, o XAMPP **não é mais necessário**. Caso precise migrar dados existentes do MariaDB local para o PostgreSQL, consulte [`docs/MIGRACAO_POSTGRESQL.md`](docs/MIGRACAO_POSTGRESQL.md) e utilize `scripts/etl-mariadb-to-postgres.mjs`.
-
----
-
-## Documentação Técnica e Cloud
-
-- [**Status Atual e Handoff (`STATUS_INTEGRACAO.md`)**](docs/STATUS_INTEGRACAO.md)
+- [**Status Atual e Matriz V3.6 (`STATUS_INTEGRACAO.md`)**](docs/STATUS_INTEGRACAO.md)
+- [**Relatório Final Consolidado V3.6 (`RELATORIO_FINAL_V3.6.md`)**](docs/RELATORIO_FINAL_V3.6.md)
+- [**Auditoria de UI/UX para a V4.0 (`UI_UX_AUDIT.md`)**](docs/UI_UX_AUDIT.md)
+- [**Simulação de Nova Máquina & Clone Limpo (`VALIDACAO_NOVA_MAQUINA.md`)**](docs/VALIDACAO_NOVA_MAQUINA.md)
 - [**Onboarding Multi-Desenvolvedor (`ONBOARDING.md`)**](docs/ONBOARDING.md)
 - [**Arquitetura Cloud (`ARQUITETURA_CLOUD.md`)**](docs/ARQUITETURA_CLOUD.md)
-- [**PoC Cloudflare Workers (`POC_CLOUDFLARE_WORKERS.md`)**](docs/POC_CLOUDFLARE_WORKERS.md)
-- [**Guia de Deploy (`DEPLOY.md`)**](docs/DEPLOY.md)
+- [**Auditoria CI/CD e GitHub Free (`RELATORIO_CI_CD.md`)**](docs/RELATORIO_CI_CD.md)
+- [**Guia de Deploy & TLS (`DEPLOY.md`)**](docs/DEPLOY.md)
 - [**Variáveis e Secrets (`VARIAVEIS_DE_AMBIENTE.md`)**](docs/VARIAVEIS_DE_AMBIENTE.md)
-- [**Migração MariaDB → PostgreSQL (`MIGRACAO_POSTGRESQL.md`)**](docs/MIGRACAO_POSTGRESQL.md)
-- [**Segurança e Auth Free CPU (`SEGURANCA.md`)**](docs/SEGURANCA.md)
+- [**Segurança, Rate Limiting & Auth (`SEGURANCA.md`)**](docs/SEGURANCA.md)
 - [**Backup e Rollback (`ROLLBACK.md`)**](docs/ROLLBACK.md)
 - [**Relatório de Testes Cloud (`RELATORIO_TESTES_CLOUD.md`)**](docs/RELATORIO_TESTES_CLOUD.md)
+- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md)
 - Documentação acadêmica original preservada: [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md), [`docs/MODELO_DE_DADOS.md`](docs/MODELO_DE_DADOS.md), [`docs/API.md`](docs/API.md), [`docs/RELATORIO_TECNICO.md`](docs/RELATORIO_TECNICO.md), [`docs/TESTES_DE_ACEITACAO.md`](docs/TESTES_DE_ACEITACAO.md), [`docs/RELATORIO_CODIGO_LINHA_A_LINHA.md`](docs/RELATORIO_CODIGO_LINHA_A_LINHA.md).

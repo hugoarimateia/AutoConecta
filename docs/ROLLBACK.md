@@ -1,20 +1,19 @@
-# Procedimentos de Backup e Rollback
+# Procedimentos de Backup, Recuperação e Rollback — AutoConecta V3.6
 
-Este documento estabelece como recuperar o sistema em caso de falha após publicação em homologação ou produção.
+Este documento estabelece como proteger dados, recuperar configurações e reverter versões com segurança em homologação (`staging`) e futura produção (`production`).
 
 ---
 
 ## 1. Realidade dos Backups no Plano Supabase Free
 
 - **Atenção:** O plano **Supabase Free não oferece backups automáticos diários recuperáveis nem Point-in-Time Recovery (PITR)**.
-- Por esse motivo, **toda publicação em produção ou migration destrutiva exige backup lógico manual prévio fora do repositório**.
+- Portanto, **toda publicação em produção ou migration crítica exige backup lógico manual prévio fora do repositório**.
 
-### Procedimento de Backup Manual Antes de Releases (`pg_dump`)
+### Backup Manual Antes de Releases (`pg_dump`)
 
-Execute fora do diretório do projeto (ex.: pasta protegida de backups):
+Execute em diretório protegido fora do Git (ex.: `../Backups_AutoConecta/`):
 
 ```bash
-# Substitua pelos dados de conexão administrativa apenas em sessão local segura
 pg_dump --format=custom --no-owner --no-privileges \
   --file="../Backups_AutoConecta/autoconecta_prod_$(date +%Y%m%d_%H%M%S).dump" \
   "postgresql://postgres:<SENHA_ADMIN>@db.<PROJECT_REF>.supabase.co:5432/postgres?sslmode=require"
@@ -28,41 +27,57 @@ pg_restore --clean --if-exists --no-owner --no-privileges \
   "../Backups_AutoConecta/autoconecta_prod_YYYYMMDD_HHMMSS.dump"
 ```
 
-Para objetos do bucket privado `instructor-documents`, mantenha sincronização periódica autenticada via Supabase Storage API/CLI para armazenamento externo criptografado.
+> Nunca execute restauração destrutiva nem `supabase db reset` contra staging ou produção compartilhados.
+
+### Backup do Storage Privado (`instructor-documents`)
+
+Sincronize periodicamente os objetos do bucket privado via Supabase Storage API autenticada (usando `SUPABASE_SECRET_KEY` apenas em sessão administrativa local) para armazenamento externo criptografado, garantindo paridade 1:1 com os registros de `public.documentos_instrutor`.
 
 ---
 
-## 2. Rollback do Worker (Frontend + API) na Cloudflare
-
-Como o frontend e a API estão acoplados no mesmo Worker por ambiente, o rollback do código e dos assets ocorre de forma atômica:
+## 2. Rollback do Worker (Frontend + API + Assets) na Cloudflare
 
 ```bash
-# Listar versões recentes publicadas
+# Listar versões publicadas em staging
 npx wrangler deployments list --env staging
-npx wrangler deployments list --env production
 
-# Reverter imediatamente para o version-id estável anterior
-npx wrangler rollback <VERSION_ID> --env production
+# Reverter imediatamente para o Version ID estável desejado
+npx wrangler rollback <VERSION_ID_ESTAVEL> --env staging
 ```
 
-Após o rollback, valide imediatamente:
-1. `GET /api/health` retornando `200`.
-2. Acesso a `/` e `/candidato/buscar` retornando `200 text/html`.
-3. Acesso a `/api/rota-inexistente` retornando `404 application/json`.
+> **Compatibilidade com Durable Objects (`AuthRateLimiterDO`):** O binding `AUTH_RATE_LIMITER_DO` foi introduzido na migration `v1` (`new_sqlite_classes`) a partir do `Version ID 53b03837-5b73-4647-84d9-9b289de0ef08`. Ao reverter para uma versão anterior (ex.: `49dcb5c0-980c-4c97-b017-785903c11aef` que não declarava `AuthRateLimiterDO`), valide as regras de migration de Durable Objects da Cloudflare antes do rollback; para manter o rate limiter ativo durante correções funcionais, prefira reverter no Git com `git revert <SHA>` e republicar uma nova versão.
+
+Após qualquer rollback, valide imediatamente:
+1. `GET /api/health` → HTTP `200` com `"database":"connected"`.
+2. `GET /` e `GET /candidato/buscar` → HTTP `200 text/html`.
+3. `GET /api/rota-inexistente` → HTTP `404 application/json`.
 
 ---
 
-## 3. Incompatibilidade entre Código Anterior e Schema Novo
+## 3. Rollback de Código no Git / GitHub
 
-Reverter o código do Worker **não** reverte migrations já aplicadas no PostgreSQL.
+```bash
+git checkout develop
+git pull origin develop
+git revert <COMMIT_PROBLEMATICO>
+git push origin develop
+```
 
-| Cenário | Risco no Rollback | Regra Obrigatória |
-| :--- | :--- | :--- |
-| Adição de coluna opcional (`NULL`) ou índice novo | Baixo — código antigo continua operando | Seguro para rollback imediato do Worker |
-| Renomear ou remover coluna / tabela / constraint usada pelo código antigo | **Crítico — código anterior quebra após rollback** | Utilizar padrão **Expand-Contract** em 2 releases |
+*(Nunca utilizar `git push --force` em branches compartilhadas `develop` ou `main`.)*
 
-### Padrão Expand-Contract
+---
 
-1. **Release 1 (Expand):** Adicionar nova coluna/tabela mantendo compatibilidade com a coluna antiga (triggers ou escrita dupla no backend).
-2. **Release 2 (Contract):** Somente após validar estabilidade da Release 1 em produção sem necessidade de rollback, criar nova migration removendo a estrutura antiga.
-3. Nunca apagar nem editar migrations já aplicadas em `develop` ou `main`. Em emergências graves de schema incompatível, restaurar o backup `.dump` verificado em banco de contingência ou aplicar migration corretiva `append-only`.
+## 4. Compatibilidade Código ↔ Schema (Padrão Expand-Contract)
+
+1. **Release 1 (Expand):** Adicionar nova coluna opcional (`NULL`) ou índice sem remover a estrutura consumida pela versão anterior.
+2. **Release 2 (Contract):** Remover estrutura antiga somente após confirmar estabilidade sem necessidade de rollback.
+3. **Nunca** editar ou apagar migrations já aplicadas em `supabase/migrations/`.
+
+---
+
+## 5. Recuperação de Credenciais e Configurações
+
+- **Secrets do Worker Cloudflare:** Nunca armazenados em código ou no Git. Em caso de rotação ou perda, gere novos segredos criptográficos e reaplique via `npx wrangler secret put <NOME> --env <staging|production>`.
+- **Segredo Interno `auth-hash`:** Ao rotacionar `AUTH_HASH_INTERNAL_SECRET`, atualize de forma coordenada no Supabase (`npx supabase secrets set AUTH_HASH_INTERNAL_SECRET=... --project-ref <REF>`) e no Cloudflare Worker (`npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env <ENV>`).
+- **Senha de runtime `autoconecta_app`:** Ao rotacionar a role PostgreSQL, execute `ALTER ROLE autoconecta_app WITH PASSWORD '...'` e atualize o Hyperdrive com `npx wrangler hyperdrive update <HYPERDRIVE_ID> --origin-password="..."`.
+- **Credenciais demonstrativas de staging:** Mantidas apenas localmente em `DEMO_CREDENTIALS.local.md` e `.env` (ignorados pelo `.gitignore`) e aplicadas como hash `bcrypt` (10 rounds) somente no ambiente staging.

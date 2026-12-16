@@ -75,3 +75,17 @@ Capturado com `npx wrangler tail --env staging --format json` durante a bateria 
 | `GET /api/auth/me` | `65` | `1 / 6 / 11 / 19` | `2 / 268 / 294 / 313` | `0` |
 
 > **Análise objetiva:** O reuso de `ctx.pgClient` dentro de `withTransaction` (`backend/src/config/database.ts`) e o middleware `cors` cacheado (`backend/src/app.ts`) reduziram a mediana de `wallTime` de `365 ms` (V3.4) para `280 ms` (V3.5), a média de `wallTime` de `605.88 ms` para `413.24 ms`, e o pico máximo de `cpuTime` de `50 ms` para `44 ms` mesmo sob amostra 3,5x maior, mantendo `0` ocorrências de `exceededCpu`. Ainda assim, como rotas de escrita (`register`, `pagamento`, `documentos`) apresentam p95 de `27–39 ms` de CPU acima da média nominal de `10 ms` do plano Free, recomenda-se monitorar o consumo em homologação e avaliar **Workers Paid** para o ambiente de produção caso haja concorrência elevada sustentada.
+
+### 4.1. Latência Segmentada Ponta-a-Ponta (Cliente Brasil → Worker → Hyperdrive/Storage → Supabase `us-east-1`, V3.6)
+
+| Operação | Amostras | Mínimo (ms) | Mediana (ms) | Máximo (ms) | Observação |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `GET /api/health` | `4` | `241` | `258` | `784` | Inclui `SELECT 1` via Hyperdrive; `784 ms` em 1ª chamada |
+| `GET /api/instrutores?municipio=Patos` | `4` | `249` | `254` | `264` | Consulta SQL relacional com join em veículos/avaliações |
+| `GET /api/auth/me` | `4` | `364` | `380` | `407` | Verificação JWT + `SELECT` usuário autenticado |
+| `GET /api/documentos/:id/download` | `4` | `549` | `973` | `1101` | Inclui stream autenticado do bucket privado Supabase Storage |
+| Login UI completo (Brasil → Edge `auth-hash` → Hyperdrive) | `3` | `706` | `713` | `2134` | `706–713 ms` warm (`admin`/`instrutor`); `2134 ms` cold isolate |
+
+### 4.2. Verificação de Contas Oficiais (`npm run verify:demo-accounts`)
+
+- Executado **antes e depois** das suítes `Playwright E2E` e `test-api.mjs` contra staging: **`10/10` logins válidos (`200 OK`)**, `RBAC` confirmado (`ADMIN=200`, `CANDIDATO/INSTRUTOR=403` em `/admin/*`), restrições `RN01` validadas para `pendente@autoconecta.test` e `recusado@autoconecta.test` (ocultos da busca e `409 Conflict` ao agendar).
