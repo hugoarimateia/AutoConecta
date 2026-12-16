@@ -1,8 +1,8 @@
-# AutoConecta — Plataforma Full-Stack V3.6 (UEPB)
+# AutoConecta — Plataforma Full-Stack V4.0 (UEPB)
 
 O **AutoConecta** é uma plataforma web acadêmica desenvolvida na **Universidade Estadual da Paraíba (UEPB)** para conectar candidatos em busca de aulas práticas de direção a instrutores verificados, com agendamento sem conflitos de horário (RN02), registro pedagógico de aulas, avaliações pós-conclusão (RN06), comunicação autorizada, pagamentos demonstrativos (`MockPaymentProvider`) e painel administrativo auditável.
 
-Na linha **V2.0 → V3.6**, o projeto foi estruturado para desenvolvimento colaborativo entre **4+ desenvolvedores** em **Windows, Linux e macOS** sobre a infraestrutura oficial:
+Na linha **V2.0 → V4.0**, o projeto combina infraestrutura cloud colaborativa com identidade visual oficial, Design System WCAG AA e suporte completo a **Light Mode e Dark Mode**:
 
 **Desenvolvedores locais → Git & GitHub → GitHub Actions → Cloudflare Workers Full-Stack (Static Assets + Express API + Durable Object SQLite `AuthRateLimiterDO` + Hyperdrive) → Supabase (PostgreSQL 17 + Storage Privado + Edge Function `auth-hash`)**.
 
@@ -10,7 +10,7 @@ Na linha **V2.0 → V3.6**, o projeto foi estruturado para desenvolvimento colab
 
 ## Stack Tecnológica Atual
 
-- **Front-end:** React 19, TypeScript, Vite 6, React Router 7, CSS modular com design tokens oficiais (`#101113`, `#1B1C20`, `#2D2F35`, `#FFCA16`), Fetch API com cookies `HttpOnly` e cabeçalho `X-CSRF-Token`.
+- **Front-end (V4.0):** React 19, TypeScript, Vite 6, React Router 7, Design System modular em CSS (`tokens.css` + `global.css`) com temas **Light & Dark** persistentes (`ThemeContext`), tipografia `Plus Jakarta Sans`, biblioteca própria (`frontend/src/components/ui/`), Fetch API com cookies `HttpOnly` e cabeçalho `X-CSRF-Token`.
 - **Back-end / Edge Runtime:** Express 4 adaptado ao Cloudflare Workers (`cloudflare:node` + `httpServerHandler` em [`backend/src/worker.ts`](backend/src/worker.ts), preservando [`backend/src/server.ts`](backend/src/server.ts) para Node local), TypeScript, driver `pg`, `zod` v4, `bcryptjs`, `jsonwebtoken`, `cookie-parser`, `helmet`, `cors`, `busboy` (validação MIME/magic bytes em memória), `@supabase/supabase-js`.
 - **Rate Limiting Distribuído:** Camada 1 (`AUTH_RATE_LIMITER`) + Camada 2 autoritativa no Durable Object SQLite [`AuthRateLimiterDO`](backend/src/durable-objects/auth-rate-limiter.do.ts) (compatível com plano Workers Free) com chaves SHA-256 por `cf-connecting-ip` e `(ip + e-mail normalizado)`, `Retry-After` e modo fail-closed `503`.
 - **Banco de Dados & Storage:** Supabase PostgreSQL 17 (14 tabelas, 23 chaves estrangeiras, 10 triggers, 47 índices, constraint `btree_gist` `excl_agend_instrutor_sobreposicao` para RN02, RLS nas 14 tabelas, role restrita `autoconecta_app`), Cloudflare Hyperdrive sem cache (`--caching-disabled`) e bucket privado `instructor-documents`.
@@ -73,7 +73,7 @@ npm run deploy:dry-run       # Valida bundle Workers + Assets + bindings sem pub
 | `npm run deploy:dry-run` | Valida bundle completo + assets + bindings Wrangler sem publicar |
 | `npm run test:ratelimit` | Executa os `6` testes determinísticos de janela/concorrência do rate limiter |
 | `npm test` | Executa a suíte integrada completa da API (`scripts/test-api.mjs`) |
-| `npm run test:e2e` | Executa testes Playwright headless Desktop e Mobile (`tests/e2e/autoconecta.spec.ts`) |
+| `npm run test:e2e` | Executa testes Playwright headless Desktop e Mobile (`autoconecta.spec.ts` + `v4-ui.spec.ts`) |
 | `npm run verify:demo-accounts` | Valida login das 10 contas oficiais, RBAC e bloqueios RN01 (`PENDENTE`/`RECUSADO`) |
 | `npm run audit:all` | Audita vulnerabilidades (`high`/`critical`) nos 3 `package.json` |
 
@@ -90,9 +90,13 @@ Nenhuma senha é gravada no código-fonte ou no bundle público; o `seed.ts` lê
 
 ---
 
-## Documentação Técnica, Cloud e Auditoria V4.0
+## Documentação Técnica, Cloud e Design System V4.0
 
-- [**Status Atual e Matriz V3.6 (`STATUS_INTEGRACAO.md`)**](docs/STATUS_INTEGRACAO.md)
+- [**Design System V4.0 (`DESIGN_SYSTEM_V4.md`)**](docs/DESIGN_SYSTEM_V4.md)
+- [**Identidade Visual V4.0 (`IDENTIDADE_VISUAL_V4.md`)**](docs/IDENTIDADE_VISUAL_V4.md)
+- [**Relatório de Implementação V4.0 (`RELATORIO_IMPLEMENTACAO_V4.md`)**](docs/RELATORIO_IMPLEMENTACAO_V4.md)
+- [**Relatório de Testes V4.0 (`RELATORIO_TESTES_V4.md`)**](docs/RELATORIO_TESTES_V4.md)
+- [**Status Atual e Matriz (`STATUS_INTEGRACAO.md`)**](docs/STATUS_INTEGRACAO.md)
 - [**Relatório Final Consolidado V3.6 (`RELATORIO_FINAL_V3.6.md`)**](docs/RELATORIO_FINAL_V3.6.md)
 - [**Auditoria de UI/UX para a V4.0 (`UI_UX_AUDIT.md`)**](docs/UI_UX_AUDIT.md)
 - [**Simulação de Nova Máquina & Clone Limpo (`VALIDACAO_NOVA_MAQUINA.md`)**](docs/VALIDACAO_NOVA_MAQUINA.md)

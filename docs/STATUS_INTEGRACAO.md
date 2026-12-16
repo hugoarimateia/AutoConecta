@@ -1,4 +1,6 @@
-# Status da Integração Cloud & DevOps — AutoConecta V3.7
+# Status da Integração Cloud, DevOps e UI/UX — AutoConecta V4.0
+
+**Data:** 16/12/2026 | **Branch:** `feature/v4-design-system` (a partir de `develop` em `7fc3bdc`)
 
 > **Documento central de contexto técnico.** Qualquer desenvolvedor ou agente Antigravity deve consultar este arquivo para retomar o trabalho sem depender do histórico anterior de conversa.
 
@@ -23,11 +25,11 @@
 | **Storage Privado (`instructor-documents`)** | **CONCLUÍDO** | `public=false`, `11/11` documentos em paridade 1:1 com `storage.objects`, download autenticado (`TA08.1`). |
 | **Edge Function `auth-hash` (Alternativa A)** | **CONCLUÍDO** | `https://tuxqikpnzzpcnxkpupru.supabase.co/functions/v1/auth-hash`, `X-Internal-Auth` (`timingSafeEqual`), cost `10`. |
 | **Preservação das 10 Contas Oficiais + Manuais** | **CONCLUÍDO** | `10/10` logins válidos antes/depois dos testes (`verify:demo-accounts`), `5` contas `@gmail.com` intactas, `seed.ts` preserva `senha_hash` existentes salvo `RESET_DEMO_PASSWORDS=true`. |
-| **Cloudflare Access — Automação por Service Token** | **CONCLUÍDO (Código) / PENDENTE (Painel)** | `playwright.config.ts`, `test-api.mjs`, `verify-demo-accounts.mjs`, `deploy-staging.yml` e `deploy-prod.yml` já enviam `CF-Access-Client-Id` e `CF-Access-Client-Secret`. Falta criar o token/política no painel Zero Trust. |
-| **Pull Request `#1` e CI (`ci.yml`)** | **EM ACOMPANHAMENTO** | PR `#1` aberto; 3 correções aplicadas em `.github/workflows/ci.yml` nesta entrega (varredura de segredos, reinício da API entre suítes e flag `vite preview`). Aguardando conclusão da execução remota após push. |
-| **GitHub Student Developer Pack & Deploy Automático** | **PENDENTE** | Solicitação do GitHub Education enviada em `hugoarimateia` (UEPB). `STAGING_DEPLOY_ENABLED=false` mantido até aprovação do plano Pro estudantil e proteção de branches/Environments. |
+| **Cloudflare Access — Automação por Service Token** | **CONCLUÍDO (Código) / BLOQUEADO (Painel)** | Sonda ao vivo em `https://autoconecta-staging.hugo-arimateia.workers.dev/api/health` retornou `302` sem cabeçalhos (`All traffic` ativo) e **`403 Forbidden` com `CF_ACCESS_CLIENT_ID`/`SECRET`** (política `AutoConecta - Automation` `Service Auth` pendente no painel Zero Trust). Escopo estrito por origem HTTPS implementado em `tests/e2e/helpers/access.ts`, `test-api.mjs` e `verify-demo-accounts.mjs`. |
+| **Pull Request `#1` e CI (`ci.yml`)** | **CONCLUÍDO** | PR `#1` integrado em `develop` (`7fc3bdc`) com 10 commits e check CI aprovado. |
+| **GitHub Student Developer Pack & Deploy Automático** | **PENDENTE (Ativação em 19/12/2026)** | Aprovado em 16/12/2026 com previsão de liberação dos benefícios em 19/12/2026. `STAGING_DEPLOY_ENABLED=false` mantido até proteção de branches/Environments. |
 | **Simulação Nova Máquina (Clone Limpo)** | **PARCIAL** | Clone limpo Windows validado (`git clone`, `setup:local`, `env:check`, `typecheck`, `build`, `test:ratelimit`, `deploy:dry-run`, `checkout -b`). Docker local ausente neste host; Linux/macOS documentados em [`VALIDACAO_NOVA_MAQUINA.md`](./VALIDACAO_NOVA_MAQUINA.md). |
-| **Auditoria UI/UX e Backlog V4.0** | **CONCLUÍDO** | [`UI_UX_AUDIT.md`](./UI_UX_AUDIT.md) (com 12 screenshots) e [`ROADMAP_UI_UX_V4.md`](./ROADMAP_UI_UX_V4.md) prontos aguardando merge do PR `#1` e envio do ZIP visual pelo proprietário. |
+| **Design System, Identidade Visual e UI/UX V4.0** | **CONCLUÍDO (Local) / PENDENTE (Deploy Staging)** | Implementado em `feature/v4-design-system`: tokens Light/Dark WCAG AA, 17 UI primitives, `AppShell` Drawer, `LandingPage`, `Auth`, `Candidato`, `Instrutor` e `Admin`. Validado via `typecheck`, `build`, `audit:all`, `test:ratelimit`, `deploy:dry-run` e `tests/e2e/v4-ui.spec.ts` (`4/4`, com mocks nas rotas autenticadas), 15 screenshots em `docs/evidencias/ui-ux-v4/`. Deploy remoto aguarda revisão de PR e liberação do Cloudflare Access. |
 | **Ambiente de Produção (`jwwvzhmxciiyvfzscgjo` / `main`)** | **PENDENTE (Intocado)** | Preservado integralmente intocado para liberação futura autorizada. |
 
 ---

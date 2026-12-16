@@ -32,11 +32,11 @@
    - Rate limiting fortemente consistente via Durable Object SQLite `AuthRateLimiterDO` (`new_sqlite_classes`, compatível com plano Free), proteção por `cf-connecting-ip` + e-mail normalizado em SHA-256, header `Retry-After` e modo fail-closed `503`.
 4. **Credenciais Demonstrativas Preservadas e Protegidas:**
    - Parametrização por perfil (`DEMO_ADMIN_PASSWORD`, `DEMO_CANDIDATE_PASSWORD`, `DEMO_INSTRUCTOR_PASSWORD`), registro privado local ignorado em `DEMO_CREDENTIALS.local.md`, guarda anti-produção/anti-remoto em [`db-guard.ts`](../backend/src/database/db-guard.ts), e preservação automática de `senha_hash` existentes em [`seed.ts`](../backend/src/database/seed.ts) (requer `RESET_DEMO_PASSWORDS=true` para sobrescrever).
-5. **Preparo para Cloudflare Access (Service Token):**
-   - Suporte opcional aos headers `CF-Access-Client-Id` / `CF-Access-Client-Secret` já implementado em [`playwright.config.ts`](../playwright.config.ts), [`scripts/test-api.mjs`](../scripts/test-api.mjs), [`scripts/verify-demo-accounts.mjs`](../scripts/verify-demo-accounts.mjs), [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) e [`deploy-prod.yml`](../.github/workflows/deploy-prod.yml), evitando que a ativação do Access no painel bloqueie a automação.
+5. **Cloudflare Access e Endurecimento de Headers:**
+   - Suporte a `CF-Access-Client-Id` / `CF-Access-Client-Secret` com **restrição estrita à origem HTTPS alvo** em [`tests/e2e/helpers/access.ts`](../tests/e2e/helpers/access.ts), [`scripts/test-api.mjs`](../scripts/test-api.mjs), [`scripts/verify-demo-accounts.mjs`](../scripts/verify-demo-accounts.mjs) e remoção de `extraHTTPHeaders` global do [`playwright.config.ts`](../playwright.config.ts), impedindo vazamento para origens externas (ex.: Google Fonts).
+   - Sonda em homologação confirmou `302` anônimo (`All traffic` ativo) e `403` para Service Token até a criação/vinculação da política `AutoConecta - Automation` (`Service Auth`) no painel Zero Trust.
 6. **Governança GitHub Actions, GitHub Education e Segurança Colaborativa:**
-   - Solicitação do **GitHub Student Developer Pack** enviada na conta oficial `hugoarimateia` (UEPB) e atualmente pendente de aprovação.
-   - Enquanto o repositório privado operar no plano **GitHub Free** (sem Branch Protection obrigatória nem Environment Reviewers), mantém-se `.github/workflows/ci.yml` **100% livre de secrets administrativos**, `STAGING_DEPLOY_ENABLED=false` e deploys de staging/produção sob controle exclusivo do proprietário.
+   - PR `#1` integrado em `develop` (`7fc3bdc`). **GitHub Student Developer Pack** aprovado em 16/12/2026 com previsão de liberação dos benefícios em 19/12/2026. Mantém-se `.github/workflows/ci.yml` livre de secrets administrativos e `STAGING_DEPLOY_ENABLED=false` até a configuração das proteções de branch e Environments.
 7. **Prontidão Colaborativa e Auditoria UI/UX V4.0:**
    - Clone limpo validado (`git clone`, `setup:local`, `env:check`, `typecheck`, `build`, `test:ratelimit`, `deploy:dry-run`, `checkout -b`), instruções para Windows/Linux/macOS em [`VALIDACAO_NOVA_MAQUINA.md`](./VALIDACAO_NOVA_MAQUINA.md), diagnóstico visual em [`UI_UX_AUDIT.md`](./UI_UX_AUDIT.md) e backlog em [`ROADMAP_UI_UX_V4.md`](./ROADMAP_UI_UX_V4.md).
 
@@ -44,7 +44,6 @@
 
 ## 3. Ações Dependentes de Intervenção Humana / Pendentes
 
-1. **Acompanhar PR `#1` no GitHub (`https://github.com/hugoarimateia/AutoConecta/pull/1`)** após o novo push das correções de `.github/workflows/ci.yml` e realizar o merge em `develop` após CI verde.
-2. **Habilitar Cloudflare Access em Staging (Painel Zero Trust):** criar Service Token (salvando `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` localmente/nos secrets), criar Self-Hosted App para `autoconecta-staging.hugo-arimateia.workers.dev` com política `Allow` para os e-mails autorizados + regra `Service Auth` para o Service Token, e validar acesso humano e automatizado.
-3. **Aguardar aprovação do GitHub Student Developer Pack:** após aprovação do GitHub Pro estudantil, configurar *Branch Protection Rules* em `main` e `develop`, *Required Reviewers* nos Environments `staging` e `production`, cadastrar secrets restritos de homologação e só então validar `STAGING_DEPLOY_ENABLED=true`.
-4. **Tag de encerramento de infraestrutura e início da V4.0:** após o merge do PR `#1` em `develop` com CI verde, criar a tag `v3.7.0` sobre `develop` e iniciar a V4.0 com o ZIP oficial de identidade visual.
+1. **Concluir política Service Auth no Cloudflare Access (Painel Zero Trust):** adicionar a política `AutoConecta - Automation` (`Service Auth`) vinculada ao token `autoconecta-staging-automation` na aplicação do Worker `autoconecta-staging` (escopo `All traffic`) para converter o `403` atual em `200 OK` na automação.
+2. **Revisar e aprovar o PR `feature/v4-design-system` → `develop`:** validar o pipeline CI no GitHub Actions antes do merge e do próximo deploy de homologação.
+3. **Configurar proteções após liberação do GitHub Education (19/12/2026):** ativar *Branch Protection Rules* em `main` e `develop`, *Required Reviewers* nos Environments `staging` e `production` e só então avaliar `STAGING_DEPLOY_ENABLED=true`.
