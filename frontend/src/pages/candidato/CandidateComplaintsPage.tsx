@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
 import { Booking, ComplaintItem } from '../../types';
-import { ApiError } from '../../services/api';
 import { formatDateTime } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function CandidateComplaintsPage() {
+  const { pushToast } = useToast();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [agendamentoId, setAgendamentoId] = useState('');
@@ -55,6 +58,7 @@ export function CandidateComplaintsPage() {
       setDescricao('');
       setAgendamentoId('');
       setSuccess('Ocorrência registrada e encaminhada para análise administrativa (US16).');
+      pushToast('Ocorrência enviada para análise.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao registrar ocorrência.');
@@ -81,61 +85,54 @@ export function CandidateComplaintsPage() {
           <LoadingState message="Carregando ocorrências..." />
         ) : (
           <div className="grid g2">
-            <form onSubmit={handleSubmit} className="panel stack">
-              <h2>Nova ocorrência</h2>
-              <div className="form-group">
-                <label className="form-label" htmlFor="comp-bk">
-                  Agendamento relacionado (opcional)
-                </label>
-                <select
-                  id="comp-bk"
-                  value={agendamentoId}
-                  onChange={(e) => setAgendamentoId(e.target.value)}
-                >
-                  <option value="">Sem vínculo específico</option>
-                  {bookings.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      Aula #{b.id} — {b.instrutor_nome} ({formatDateTime(b.data_hora)})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <Card>
+              <form onSubmit={handleSubmit} className="stack">
+                <h2>Nova ocorrência</h2>
+                <FormField id="comp-bk" label="Agendamento relacionado (opcional)">
+                  <Select
+                    id="comp-bk"
+                    value={agendamentoId}
+                    onChange={(e) => setAgendamentoId(e.target.value)}
+                  >
+                    <option value="">Sem vínculo específico</option>
+                    {bookings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        Aula #{b.id} — {b.instrutor_nome} ({formatDateTime(b.data_hora)})
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="comp-mot">
-                  Motivo *
-                </label>
-                <input
-                  id="comp-mot"
-                  type="text"
-                  required
-                  minLength={5}
-                  placeholder="Ex.: Atraso excessivo, ponto de encontro incorreto..."
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                />
-              </div>
+                <FormField id="comp-mot" label="Motivo" required>
+                  <Input
+                    id="comp-mot"
+                    type="text"
+                    required
+                    minLength={5}
+                    placeholder="Ex.: Atraso excessivo, ponto de encontro incorreto..."
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                  />
+                </FormField>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="comp-desc">
-                  Descrição detalhada *
-                </label>
-                <textarea
-                  id="comp-desc"
-                  required
-                  minLength={10}
-                  placeholder="Descreva o ocorrido com o máximo de clareza..."
-                  value={descricao}
-                  onChange={(e) => setDescricao(e.target.value)}
-                />
-              </div>
+                <FormField id="comp-desc" label="Descrição detalhada" required>
+                  <textarea
+                    id="comp-desc"
+                    required
+                    minLength={10}
+                    placeholder="Descreva o ocorrido com o máximo de clareza..."
+                    value={descricao}
+                    onChange={(e) => setDescricao(e.target.value)}
+                  />
+                </FormField>
 
-              <button type="submit" className="btn" disabled={submitting}>
-                {submitting ? 'Registrando...' : 'Registrar ocorrência'}
-              </button>
-            </form>
+                <Button type="submit" loading={submitting}>
+                  {submitting ? 'Registrando...' : 'Registrar ocorrência'}
+                </Button>
+              </form>
+            </Card>
 
-            <div className="panel stack">
+            <Card className="stack">
               <h2>Minhas ocorrências ({complaints.length})</h2>
               {complaints.length === 0 ? (
                 <EmptyState
@@ -143,30 +140,32 @@ export function CandidateComplaintsPage() {
                   description="Caso enfrente algum problema em um atendimento, registre no formulário ao lado."
                 />
               ) : (
-                complaints.map((c) => (
-                  <div key={c.id} className="panel-compact stack-sm">
-                    <div className="row between">
-                      <strong>
-                        #D-{String(c.id).padStart(3, '0')} • {c.motivo}
-                      </strong>
-                      <StatusBadge status={c.status} />
-                    </div>
-                    <p className="muted" style={{ fontSize: 13 }}>
-                      {c.descricao}
-                    </p>
-                    <small>
-                      Registrada em {formatDateTime(c.criado_em)}
-                      {c.agendamento_id ? ` • Aula #${c.agendamento_id}` : ''}
-                    </small>
-                    {c.justificativa_admin && (
-                      <div className="note">
-                        <strong>Parecer administrativo:</strong> {c.justificativa_admin}
+                <div className="stack-sm">
+                  {complaints.map((c) => (
+                    <Card key={c.id} elevated className="stack-sm">
+                      <div className="row between">
+                        <strong>
+                          #D-{String(c.id).padStart(3, '0')} · {c.motivo}
+                        </strong>
+                        <StatusBadge status={c.status} />
                       </div>
-                    )}
-                  </div>
-                ))
+                      <p className="muted" style={{ fontSize: 13 }}>
+                        {c.descricao}
+                      </p>
+                      <small>
+                        Registrada em {formatDateTime(c.criado_em)}
+                        {c.agendamento_id ? ` · Aula #${c.agendamento_id}` : ''}
+                      </small>
+                      {c.justificativa_admin && (
+                        <div className="note">
+                          <strong>Parecer administrativo:</strong> {c.justificativa_admin}
+                        </div>
+                      )}
+                    </Card>
+                  ))}
+                </div>
               )}
-            </div>
+            </Card>
           </div>
         )}
       </div>

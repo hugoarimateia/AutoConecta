@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { CalendarIcon, DocumentIcon, StarIcon } from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Avatar, Badge, Card, DashboardStat } from '../../components/ui';
 import { bookingService } from '../../services/booking.service';
 import { Booking, LessonLog } from '../../types';
-import { formatDateTime, getInitials, LABELS_SERVICO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { formatDateTime, LABELS_SERVICO } from '../../utils/format';
 
 export function CandidateProgressPage() {
   const [logs, setLogs] = useState<LessonLog[]>([]);
@@ -62,23 +64,25 @@ export function CandidateProgressPage() {
         ) : (
           <>
             <div className="grid g3">
-              <div className="panel">
-                <div className="muted">Aulas concluídas</div>
-                <div className="metric">{logs.length}</div>
-                <small>Relatórios internos registrados</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Tempo de prática</div>
-                <div className="metric">{(totalMinutes / 60).toFixed(1)}h</div>
-                <small>{totalMinutes} minutos acumulados</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Próxima aula</div>
-                <div className="metric" style={{ fontSize: '1.25rem' }}>
-                  {nextConfirmed ? formatDateTime(nextConfirmed.data_hora) : 'Sem aula marcada'}
-                </div>
-                <small>{nextConfirmed ? nextConfirmed.instrutor_nome : 'Agende sua próxima prática'}</small>
-              </div>
+              <DashboardStat
+                label="Aulas concluídas"
+                value={logs.length}
+                hint="Relatórios internos registrados"
+                icon={<DocumentIcon />}
+                accent
+              />
+              <DashboardStat
+                label="Tempo de prática"
+                value={`${(totalMinutes / 60).toFixed(1)}h`}
+                hint={`${totalMinutes} minutos acumulados`}
+                icon={<CalendarIcon />}
+              />
+              <DashboardStat
+                label="Próxima aula"
+                value={nextConfirmed ? formatDateTime(nextConfirmed.data_hora) : 'Sem aula marcada'}
+                hint={nextConfirmed ? nextConfirmed.instrutor_nome : 'Agende sua próxima prática'}
+                icon={<StarIcon />}
+              />
             </div>
 
             {logs.length === 0 ? (
@@ -88,47 +92,54 @@ export function CandidateProgressPage() {
               />
             ) : (
               <div className="grid g-asym">
-                <div className="panel stack-sm">
+                <Card className="stack-sm">
                   <h2>Histórico de aulas</h2>
                   <small>Selecione uma aula para consultar o relatório completo.</small>
                   <div className="line" />
-                  {logs.map((log) => (
-                    <button
-                      key={log.id}
-                      type="button"
-                      className="panel-compact row between"
-                      onClick={() => setSelectedId(log.id)}
-                      style={{
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        color: 'inherit',
-                        borderColor: selected?.id === log.id ? 'var(--accent)' : undefined,
-                        background: selected?.id === log.id ? '#242219' : undefined,
-                      }}
-                    >
-                      <div className="row">
-                        <span className="avatar">{getInitials(log.instrutor_nome)}</span>
-                        <div>
-                          <strong>{LABELS_SERVICO[log.tipo_servico] || log.tipo_servico}</strong>
-                          <br />
-                          <small>
-                            {log.instrutor_nome} • {log.duracao_minutos} min •{' '}
-                            {formatDateTime(log.hora_inicio_real)}
-                          </small>
-                        </div>
-                      </div>
-                      <StatusBadge status={log.agendamento_status} />
-                    </button>
-                  ))}
-                </div>
+                  <div className="stack-sm">
+                    {logs.map((log) => {
+                      const active = selected?.id === log.id;
+                      return (
+                        <button
+                          key={log.id}
+                          type="button"
+                          onClick={() => setSelectedId(log.id)}
+                          className="ac-card interactive row between"
+                          style={{
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            width: '100%',
+                            borderColor: active ? 'var(--accent)' : undefined,
+                            background: active ? 'var(--accent-soft-bg)' : undefined,
+                          }}
+                        >
+                          <div className="row">
+                            <Avatar name={log.instrutor_nome} />
+                            <div>
+                              <strong>{LABELS_SERVICO[log.tipo_servico] || log.tipo_servico}</strong>
+                              <br />
+                              <small>
+                                {log.instrutor_nome} · {log.duracao_minutos} min ·{' '}
+                                {formatDateTime(log.hora_inicio_real)}
+                              </small>
+                            </div>
+                          </div>
+                          <StatusBadge status={log.agendamento_status} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Card>
 
                 {selected && (
-                  <div className="panel stack">
-                    <div className="eyebrow yellow">Relatório interno • Aula #{selected.agendamento_id}</div>
+                  <Card elevated className="stack">
+                    <div className="eyebrow yellow">
+                      Relatório interno · Aula #{selected.agendamento_id}
+                    </div>
                     <h2>{LABELS_SERVICO[selected.tipo_servico] || selected.tipo_servico}</h2>
                     <small>
-                      Instrutor {selected.instrutor_nome} • Início real:{' '}
-                      {formatDateTime(selected.hora_inicio_real)} • Fim real:{' '}
+                      Instrutor {selected.instrutor_nome} · Início real:{' '}
+                      {formatDateTime(selected.hora_inicio_real)} · Fim real:{' '}
                       {formatDateTime(selected.hora_fim_real)}
                     </small>
                     <div className="line" />
@@ -165,11 +176,11 @@ export function CandidateProgressPage() {
                         Avaliar instrutor
                       </Link>
                     ) : selected.avaliacao_nota ? (
-                      <span className="chip ok" style={{ width: 'fit-content' }}>
+                      <Badge tone="success">
                         Aula avaliada: {selected.avaliacao_nota},0 / 5
-                      </span>
+                      </Badge>
                     ) : null}
-                  </div>
+                  </Card>
                 )}
               </div>
             )}

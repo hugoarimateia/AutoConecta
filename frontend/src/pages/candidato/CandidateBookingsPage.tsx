@@ -1,45 +1,87 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Modal } from '../../components/Modal';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, Tabs } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
 import { Booking } from '../../types';
-import { ApiError } from '../../services/api';
 import { formatCurrency, formatDateTime, LABELS_SERVICO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function CandidateBookingsPage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [statusFilter, setStatusFilter] = useState('');
+  const { pushToast } = useToast();
+  const [allBookings, setAllBookings] = useState<Booking[]>([]);
+  const [statusFilter, setStatusFilter] = useState('TODOS');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await bookingService.list(statusFilter || undefined);
-      setBookings(res.agendamentos);
+      const res = await bookingService.list();
+      setAllBookings(res.agendamentos);
       setError(null);
     } catch {
       setError('Erro ao carregar seus agendamentos.');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, []);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function handleCancel(bookingId: number) {
+  const bookings = useMemo(() => {
+    if (statusFilter === 'TODOS') return allBookings;
+    return allBookings.filter((b) => b.status === statusFilter);
+  }, [allBookings, statusFilter]);
+
+  const tabItems = useMemo(
+    () => [
+      { key: 'TODOS', label: 'Todos', count: allBookings.length },
+      {
+        key: 'SOLICITADO',
+        label: 'Solicitados',
+        count: allBookings.filter((b) => b.status === 'SOLICITADO').length,
+      },
+      {
+        key: 'CONFIRMADO',
+        label: 'Confirmados',
+        count: allBookings.filter((b) => b.status === 'CONFIRMADO').length,
+      },
+      {
+        key: 'REAGENDAMENTO_PROPOSTO',
+        label: 'Reagendamentos',
+        count: allBookings.filter((b) => b.status === 'REAGENDAMENTO_PROPOSTO').length,
+      },
+      {
+        key: 'CONCLUIDO',
+        label: 'Concluídos',
+        count: allBookings.filter((b) => b.status === 'CONCLUIDO').length,
+      },
+    ],
+    [allBookings]
+  );
+
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    const bookingId = cancelTarget.id;
     setBusyId(bookingId);
     setError(null);
     setSuccess(null);
     try {
       await bookingService.updateStatus(bookingId, 'CANCELAR', 'Cancelado pelo candidato.');
-      setSuccess(`Agendamento #${bookingId} cancelado.`);
+      const msg = `Agendamento #${bookingId} cancelado.`;
+      setSuccess(msg);
+      pushToast(msg, 'info');
+      setCancelTarget(null);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao cancelar agendamento.');
@@ -54,11 +96,12 @@ export function CandidateBookingsPage() {
     setSuccess(null);
     try {
       await bookingService.respondReschedule(bookingId, decisao);
-      setSuccess(
+      const msg =
         decisao === 'ACEITAR'
           ? `Novo horário aceito e confirmado para a aula #${bookingId}.`
-          : `Proposta recusada para a aula #${bookingId}.`
-      );
+          : `Proposta recusada para a aula #${bookingId}.`;
+      setSuccess(msg);
+      pushToast(msg, decisao === 'ACEITAR' ? 'success' : 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao responder reagendamento.');
@@ -82,25 +125,12 @@ export function CandidateBookingsPage() {
           </Link>
         </div>
 
-        <div className="row">
-          <label className="form-label" htmlFor="bk-filter">
-            Filtrar estado:
-          </label>
-          <select
-            id="bk-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: 230 }}
-          >
-            <option value="">Todos os estados</option>
-            <option value="SOLICITADO">Solicitado</option>
-            <option value="CONFIRMADO">Confirmado</option>
-            <option value="REAGENDAMENTO_PROPOSTO">Reagendamento proposto</option>
-            <option value="CONCLUIDO">Concluído</option>
-            <option value="RECUSADO">Recusado</option>
-            <option value="CANCELADO">Cancelado</option>
-          </select>
-        </div>
+        <Tabs
+          ariaLabel="Filtrar aulas por situação"
+          items={tabItems}
+          activeKey={statusFilter}
+          onChange={setStatusFilter}
+        />
 
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
@@ -120,12 +150,12 @@ export function CandidateBookingsPage() {
         ) : (
           <div className="stack">
             {bookings.map((b) => (
-              <article key={b.id} className="panel stack-sm">
+              <Card key={b.id} className="stack-sm">
                 <div className="row between">
                   <div>
                     <div className="row" style={{ gap: 8 }}>
                       <strong>
-                        Aula #{b.id} • {LABELS_SERVICO[b.tipo_servico] || b.tipo_servico}
+                        Aula #{b.id} · {LABELS_SERVICO[b.tipo_servico] || b.tipo_servico}
                       </strong>
                       <StatusBadge status={b.status} />
                       {b.pagamento_status && (
@@ -136,7 +166,7 @@ export function CandidateBookingsPage() {
                       )}
                     </div>
                     <small>
-                      Instrutor: <strong>{b.instrutor_nome}</strong> • {formatDateTime(b.data_hora)}{' '}
+                      Instrutor: <strong>{b.instrutor_nome}</strong> · {formatDateTime(b.data_hora)}{' '}
                       ({b.duracao_minutos} min)
                     </small>
                   </div>
@@ -147,7 +177,7 @@ export function CandidateBookingsPage() {
 
                 <small>
                   Ponto de encontro: {b.ponto_encontro}
-                  {b.veiculo_modelo ? ` • Veículo: ${b.veiculo_modelo} (${b.veiculo_cambio})` : ''}
+                  {b.veiculo_modelo ? ` · Veículo: ${b.veiculo_modelo} (${b.veiculo_cambio})` : ''}
                 </small>
 
                 {b.status === 'REAGENDAMENTO_PROPOSTO' && b.data_hora_proposta && (
@@ -159,28 +189,28 @@ export function CandidateBookingsPage() {
                     </div>
                     {b.proposto_por === 'INSTRUTOR' && (
                       <div className="row">
-                        <button
-                          type="button"
-                          className="btn btn-sm"
+                        <Button
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleRespondReschedule(b.id, 'ACEITAR')}
                         >
                           Aceitar novo horário
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={busyId === b.id}
                           onClick={() => handleRespondReschedule(b.id, 'RECUSAR')}
                         >
                           Recusar proposta
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
                 )}
 
                 <div className="line" />
+
                 <div className="row between">
                   <div className="row" style={{ gap: 8 }}>
                     {(b.status === 'CONFIRMADO' || b.status === 'CONCLUIDO') && (
@@ -216,20 +246,50 @@ export function CandidateBookingsPage() {
                   </div>
 
                   {['SOLICITADO', 'CONFIRMADO', 'REAGENDAMENTO_PROPOSTO'].includes(b.status) && (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
+                    <Button
+                      variant="danger"
+                      size="sm"
                       disabled={busyId === b.id}
-                      onClick={() => handleCancel(b.id)}
+                      onClick={() => setCancelTarget(b)}
                     >
                       Cancelar aula
-                    </button>
+                    </Button>
                   )}
                 </div>
-              </article>
+              </Card>
             ))}
           </div>
         )}
+
+        <Modal
+          open={Boolean(cancelTarget)}
+          size="sm"
+          title={cancelTarget ? `Cancelar aula #${cancelTarget.id}?` : 'Cancelar aula'}
+          onClose={() => setCancelTarget(null)}
+        >
+          {cancelTarget && (
+            <div className="stack">
+              <p className="muted">
+                Você está prestes a cancelar a aula com{' '}
+                <strong>{cancelTarget.instrutor_nome}</strong> em{' '}
+                <strong>{formatDateTime(cancelTarget.data_hora)}</strong>. Essa ação libera o
+                horário na agenda do instrutor.
+              </p>
+              <div className="row between">
+                <Button variant="outline" onClick={() => setCancelTarget(null)}>
+                  Manter aula
+                </Button>
+                <Button
+                  variant="danger"
+                  loading={busyId === cancelTarget.id}
+                  onClick={confirmCancel}
+                >
+                  Confirmar cancelamento
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
       </div>
     </AppShell>
   );

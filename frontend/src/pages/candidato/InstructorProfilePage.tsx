@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { instructorService } from '../../services/instructor.service';
-import { InstructorDetail } from '../../types';
-import { DIAS_SEMANA, formatCurrency, formatDateOnly, getInitials } from '../../utils/format';
 import { ErrorBanner, LoadingState } from '../../components/Feedback';
 import { CarIcon, StarIcon } from '../../components/Icons';
+import { Avatar, Badge, Card } from '../../components/ui';
+import { instructorService } from '../../services/instructor.service';
+import { InstructorDetail } from '../../types';
+import { DIAS_SEMANA, formatCurrency, formatDateOnly } from '../../utils/format';
 
 export function InstructorProfilePage() {
   const { id } = useParams();
@@ -49,24 +50,25 @@ export function InstructorProfilePage() {
           <LoadingState message="Carregando perfil profissional..." />
         ) : instructor ? (
           <>
-            <div className="panel">
+            <Card elevated className="stack">
               <div className="row between" style={{ alignItems: 'flex-start' }}>
                 <div className="row">
-                  <span className="avatar avatar-lg">{getInitials(instructor.nome)}</span>
+                  <Avatar name={instructor.nome} size="lg" />
                   <div>
                     <div className="row" style={{ gap: 8 }}>
                       <h1>{instructor.nome}</h1>
                       {instructor.apto_receber_solicitacoes ? (
-                        <span className="chip ok">Instrutor verificado</span>
+                        <Badge tone="success">Instrutor verificado</Badge>
                       ) : (
-                        <span className="chip red">Indisponível (RN01)</span>
+                        <Badge tone="danger">Indisponível (RN01)</Badge>
                       )}
                     </div>
                     <p className="muted" style={{ marginTop: 4 }}>
-                      {instructor.municipio} – {instructor.uf} • {instructor.regiao_atuacao}
+                      {instructor.municipio} – {instructor.uf} · {instructor.regiao_atuacao}
                     </p>
                   </div>
                 </div>
+
                 <div style={{ textAlign: 'right' }}>
                   <small>Preço por hora</small>
                   <div className="metric number">{formatCurrency(instructor.preco_hora)}</div>
@@ -81,20 +83,22 @@ export function InstructorProfilePage() {
               </div>
 
               <div className="line" />
+
               <p className="muted">{instructor.bio || 'Sem descrição adicional informada.'}</p>
-              <div className="row" style={{ marginTop: 12 }}>
+
+              <div className="row">
                 <small>
                   Autorização demonstrativa válida até:{' '}
                   <strong>{formatDateOnly(instructor.autorizacao_validade)}</strong>
                 </small>
                 {Boolean(instructor.atende_sem_veiculo) && (
-                  <span className="chip gray">Também atende no veículo do candidato</span>
+                  <Badge tone="neutral">Também atende no veículo do candidato</Badge>
                 )}
               </div>
-            </div>
+            </Card>
 
             <div className="grid g2">
-              <div className="panel stack-sm">
+              <Card className="stack-sm">
                 <h2>Veículos disponíveis</h2>
                 {instructor.veiculos.length === 0 ? (
                   <p className="muted">
@@ -102,7 +106,7 @@ export function InstructorProfilePage() {
                   </p>
                 ) : (
                   instructor.veiculos.map((v) => (
-                    <div key={v.id} className="panel-compact row between">
+                    <Card key={v.id} elevated className="row between">
                       <div className="row">
                         <CarIcon />
                         <div>
@@ -115,48 +119,48 @@ export function InstructorProfilePage() {
                           </small>
                         </div>
                       </div>
-                      <span className="chip ok">Ativo</span>
-                    </div>
+                      <Badge tone="success">Ativo</Badge>
+                    </Card>
                   ))
                 )}
-              </div>
+              </Card>
 
-              <div className="panel stack-sm">
+              <Card className="stack-sm">
                 <h2>Disponibilidade semanal</h2>
                 {instructor.disponibilidades.length === 0 ? (
                   <p className="muted">Nenhuma disponibilidade cadastrada.</p>
                 ) : (
                   <div className="stack-sm">
                     {instructor.disponibilidades.map((d) => (
-                      <div key={d.id} className="row between panel-compact">
+                      <Card key={d.id} elevated className="row between">
                         <strong>{DIAS_SEMANA[d.dia_semana]}</strong>
                         <span className="number">
                           {d.hora_inicio} às {d.hora_fim}
                         </span>
-                      </div>
+                      </Card>
                     ))}
                   </div>
                 )}
-              </div>
+              </Card>
             </div>
 
-            <div className="panel stack-sm">
+            <Card className="stack-sm">
               <h2>Avaliações dos alunos ({instructor.avaliacoes.length})</h2>
               {instructor.avaliacoes.length === 0 ? (
                 <p className="muted">Este instrutor ainda não possui avaliações registradas.</p>
               ) : (
                 instructor.avaliacoes.map((av) => (
-                  <div key={av.id} className="panel-compact stack-sm">
+                  <Card key={av.id} elevated className="stack-sm">
                     <div className="row between">
                       <strong>{av.candidato_nome}</strong>
-                      <span className="chip">{av.nota},0 / 5</span>
+                      <Badge tone="accent">{av.nota},0 / 5</Badge>
                     </div>
                     <p className="muted">{av.comentario || 'Avaliação registrada sem comentário.'}</p>
                     <small>{formatDateOnly(av.criado_em)}</small>
-                  </div>
+                  </Card>
                 ))
               )}
-            </div>
+            </Card>
           </>
         ) : null}
       </div>
