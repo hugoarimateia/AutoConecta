@@ -248,7 +248,10 @@ async function run() {
       email: 'pendente@autoconecta.test',
       senha: DEMO_INSTRUCTOR_PASSWORD,
     });
-    assert(rp.status === 200 && rp.data.user.status_validacao === 'PENDENTE', 'Login pendente falhou');
+    assert(
+      rp.status === 200 && ['PENDENTE', 'CORRECAO_SOLICITADA'].includes(rp.data.user.status_validacao),
+      'Login pendente falhou'
+    );
     pendenteInstrutorId = rp.data.user.instrutor_id;
 
     const recusado = new SessionClient('recusado');

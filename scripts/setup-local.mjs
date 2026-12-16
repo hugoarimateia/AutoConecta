@@ -46,8 +46,8 @@ console.log('\n[INFO] Instalando dependências (raiz, backend e frontend)...');
 execSync('npm run install:all', { stdio: 'inherit', cwd: root });
 
 console.log('\n=== Próximos passos locais ===');
-console.log('1. Verifique as variáveis em .env (DATABASE_URL para PostgreSQL local e DEMO_SEED_PASSWORD temporária).');
+console.log('1. Verifique as variáveis em .env (DATABASE_URL para PostgreSQL local e DEMO_ADMIN_PASSWORD / DEMO_CANDIDATE_PASSWORD / DEMO_INSTRUCTOR_PASSWORD).');
 console.log('2. Se possuir Docker + Supabase CLI: npx supabase start');
-console.log('   Ou, em PostgreSQL 17 local: npm run db:migrate && DEMO_SEED_PASSWORD=<sua_senha_local> npm run db:seed');
+console.log('   Ou, em PostgreSQL 17 local: npm run db:migrate && npm run db:seed');
 console.log('3. Inicie o ambiente local: npm run dev');
 console.log('4. Execute validação completa: npm run typecheck && npm run build && npm run test:ratelimit && npm test\n');

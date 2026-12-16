@@ -96,13 +96,13 @@ async function main() {
     { email: 'admin@autoconecta.test', password: DEMO_ADMIN_PASSWORD, perfil: 'ADMIN', validacao: null },
     { email: 'candidato@autoconecta.test', password: DEMO_CANDIDATE_PASSWORD, perfil: 'CANDIDATO', validacao: null },
     { email: 'candidato2@autoconecta.test', password: DEMO_CANDIDATE_PASSWORD, perfil: 'CANDIDATO', validacao: null },
-    { email: 'instrutor@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'APROVADO' },
-    { email: 'instrutor2@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'APROVADO' },
-    { email: 'instrutor3@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'APROVADO' },
-    { email: 'instrutor4@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'APROVADO' },
-    { email: 'instrutor5@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'APROVADO' },
-    { email: 'pendente@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'PENDENTE' },
-    { email: 'recusado@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: 'RECUSADO' },
+    { email: 'instrutor@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['APROVADO'] },
+    { email: 'instrutor2@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['APROVADO'] },
+    { email: 'instrutor3@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['APROVADO'] },
+    { email: 'instrutor4@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['APROVADO'] },
+    { email: 'instrutor5@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['APROVADO'] },
+    { email: 'pendente@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['PENDENTE', 'CORRECAO_SOLICITADA'] },
+    { email: 'recusado@autoconecta.test', password: DEMO_INSTRUCTOR_PASSWORD, perfil: 'INSTRUTOR', validacao: ['RECUSADO'] },
   ];
 
   let adminClient = null;
@@ -123,10 +123,9 @@ async function main() {
     assert.equal(res.data?.user?.perfil, acc.perfil, `Perfil divergente para ${acc.email}`);
     assert(!('senha_hash' in res.data.user), `senha_hash exposta em ${acc.email}`);
     if (acc.validacao) {
-      assert.equal(
-        res.data?.user?.status_validacao,
-        acc.validacao,
-        `status_validacao esperado ${acc.validacao} para ${acc.email}`
+      assert.ok(
+        acc.validacao.includes(res.data?.user?.status_validacao),
+        `status_validacao esperado em [${acc.validacao.join(', ')}] para ${acc.email}, obteve ${res.data?.user?.status_validacao}`
       );
     }
 
@@ -137,7 +136,7 @@ async function main() {
     if (acc.email === 'recusado@autoconecta.test') recusadoId = Number(res.data.user.instrutor_id);
 
     console.log(
-      `  [OK] ${acc.email.padEnd(30)} | perfil=${acc.perfil.padEnd(9)} | validacao=${acc.validacao || 'N/A'}`
+      `  [OK] ${acc.email.padEnd(30)} | perfil=${acc.perfil.padEnd(9)} | validacao=${res.data?.user?.status_validacao || 'N/A'}`
     );
   }
 

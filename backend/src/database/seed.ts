@@ -95,18 +95,29 @@ export async function runSeed(): Promise<void> {
           ? instructorPassHash
           : candidatePassHash;
 
+      const resetDemoPasswords = process.env.RESET_DEMO_PASSWORDS === 'true';
       const existing = await conn.query<{ id: number }>(
         'SELECT id FROM usuarios WHERE LOWER(email) = LOWER($1) LIMIT 1',
         [data.email]
       );
       if (existing.length > 0) {
         const id = Number(existing[0].id);
-        await conn.execute(
-          `UPDATE usuarios
-              SET nome = $1, telefone = $2, municipio = $3, uf = $4, perfil = $5, senha_hash = $6, status_conta = 'ATIVO'
-            WHERE id = $7`,
-          [data.nome, data.telefone, data.municipio, data.uf, data.perfil, targetPassHash, id]
-        );
+        if (resetDemoPasswords) {
+          await conn.execute(
+            `UPDATE usuarios
+                SET nome = $1, telefone = $2, municipio = $3, uf = $4, perfil = $5, senha_hash = $6, status_conta = 'ATIVO'
+              WHERE id = $7`,
+            [data.nome, data.telefone, data.municipio, data.uf, data.perfil, targetPassHash, id]
+          );
+        } else {
+          // Preserva senha_hash existente para nunca sobrescrever credenciais já padronizadas em homologação
+          await conn.execute(
+            `UPDATE usuarios
+                SET nome = $1, telefone = $2, municipio = $3, uf = $4, perfil = $5, status_conta = 'ATIVO'
+              WHERE id = $6`,
+            [data.nome, data.telefone, data.municipio, data.uf, data.perfil, id]
+          );
+        }
         return id;
       }
       const res = await conn.execute(
