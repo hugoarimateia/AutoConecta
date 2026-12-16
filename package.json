@@ -1,0 +1,37 @@
+{
+  "name": "autoconecta",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Plataforma acadêmica AutoConecta (UEPB) — Cloudflare Workers + Supabase PostgreSQL/Storage",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "setup": "npm run install:all && npm run db:migrate && npm run db:seed",
+    "install:all": "npm ci && npm --prefix backend ci && npm --prefix frontend ci",
+    "install:dev": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "env:check": "node scripts/env-check.mjs",
+    "supabase:start": "supabase start",
+    "supabase:reset": "supabase db reset",
+    "db:init": "npm --prefix backend run db:init",
+    "db:migrate": "npm --prefix backend run db:init",
+    "db:seed": "npm --prefix backend run db:seed",
+    "etl:mariadb-to-pg": "node scripts/etl-mariadb-to-postgres.mjs",
+    "dev": "concurrently -n API,WEB -c yellow,cyan \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:worker": "npx wrangler dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "node scripts/test-api.mjs",
+    "test:e2e": "npx playwright test",
+    "deploy:dry-run": "npx wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "audit:all": "npm audit --audit-level=high && npm --prefix backend audit --audit-level=high && npm --prefix frontend audit --audit-level=high"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "concurrently": "^9.1.2",
+    "wrangler": "4.173.1"
+  }
+}

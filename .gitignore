@@ -1,0 +1,52 @@
+# Dependências
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Builds e caches
+backend/dist/
+frontend/dist/
+*.tsbuildinfo
+.wrangler/
+.turbo/
+supabase/.temp/
+
+# Variáveis de ambiente e segredos locais (preserva *.example)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Chaves, certificados e credenciais locais
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Backups, dumps e arquivos temporários
+backups/
+*.dump
+*.sql.bak
+*.bak
+*.tmp
+tmp/
+
+# Arquivos gerados em tempo de execução e seeds locais
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+backend/storage/demo/*
+!backend/storage/demo/.gitkeep
+
+# Relatórios de testes e logs
+playwright-report/
+test-results/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

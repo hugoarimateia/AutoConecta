@@ -1,0 +1,9 @@
+# CODEOWNERS — AutoConecta (UEPB)
+# Substitua @proprietario-github e os handles reais da equipe antes de habilitar
+# revisão obrigatória por CODEOWNERS no GitHub.
+#
+# Exemplo:
+# *                       @hugoarimateia
+# /supabase/migrations/   @hugoarimateia @dev-database
+# /.github/workflows/     @hugoarimateia
+# /wrangler.jsonc         @hugoarimateia

@@ -1,0 +1,81 @@
+name: Deploy Homologação (Staging)
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: Build, Migrations Supabase Staging e Deploy Worker Staging
+    runs-on: ubuntu-latest
+    environment: staging
+
+    env:
+      CLOUDFLARE_ACCOUNT_ID: '487c35a4b62c1de6169557f2e06528e9'
+      SUPABASE_PROJECT_REF_STAGING: 'tuxqikpnzzpcnxkpupru'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Instalar dependências
+        run: npm run install:all
+
+      - name: Typecheck e Build
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Validar dry-run e aplicar migrations no Supabase Staging
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_STAGING }}
+        run: |
+          supabase link --project-ref "${{ env.SUPABASE_PROJECT_REF_STAGING }}"
+          supabase db push --remote --dry-run
+          supabase db push --remote
+
+      - name: Deploy Edge Function auth-hash (Staging)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase functions deploy auth-hash --project-ref "${{ env.SUPABASE_PROJECT_REF_STAGING }}" --no-verify-jwt
+
+      - name: Deploy Cloudflare Worker Staging (API + Assets)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy --env staging
+
+      - name: Health Check (HTTP 200 + DB connected) e Smoke Tests não destrutivos
+        env:
+          STAGING_URL: ${{ vars.STAGING_BASE_URL }}
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "STAGING_BASE_URL não definida em GitHub Environment Variables; informe a URL workers.dev para smoke test."
+            exit 1
+          fi
+          HEALTH_BODY=$(curl -fsS "${STAGING_URL}/api/health")
+          echo "$HEALTH_BODY" | grep -q '"database":"connected"'
+          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/candidato/buscar")
+          [ "$STATUS_HTML" = "200" ]
+          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/api/rota-inexistente-smoke")
+          [ "$STATUS_404" = "404" ]
+          echo "Deploy Staging concluído com sucesso para commit ${{ github.sha }}"
