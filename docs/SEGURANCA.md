@@ -38,7 +38,7 @@
 7. **Banco de Dados, TLS Hyperdrive e Supabase Data API:**
    - Consultas 100% parametrizadas via driver `pg` (`$1..$n`) com role dedicada `autoconecta_app` (`LOGIN`, sem `BYPASSRLS`, `DELETE` restrito e `auditoria` append-only).
    - Todas as 14 tabelas possuem **Row Level Security (RLS)** habilitado com acesso revogado para `anon` e `authenticated`.
-   - **Estado honesto do TLS no Hyperdrive:** `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) opera com `--caching-disabled` e `--sslmode require`. O upgrade para `--sslmode verify-full` exige o arquivo oficial `prod-ca-2021.crt` obtido no painel autenticado do Supabase (**Database → Settings → SSL Configuration → Download certificate**) e enviado via `npx wrangler cert upload certificate-authority`, seguido de `npx wrangler hyperdrive update` com `--ca-certificate-id`. **Não declaramos `sslmode=require` equivalente a `verify-full`** — enquanto `prod-ca-2021.crt` não for carregado pelo proprietário, permanece proteção criptográfica de canal (`require`) sem validação de hostname CA customizado.
+   - **TLS Estrito no Hyperdrive (`verify-full` ATIVO em staging):** `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) opera com `--caching-disabled` e **`--sslmode verify-full`**, validando cadeia CA (`supabase-root-2021-ca`, UUID `1a935ddd-eb22-4f98-9765-99ca61cb3727`, válido até `26/04/2031`) e correspondência estrita de hostname (`db.tuxqikpnzzpcnxkpupru.supabase.co`).
 
 ---
 

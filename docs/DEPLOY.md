@@ -32,29 +32,28 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
    npx supabase secrets set AUTH_HASH_INTERNAL_SECRET=<SEGREDO_FORTE_DISTINTO> --project-ref <PROJECT_REF>
    ```
 
-### 2.2. Cloudflare Hyperdrive e Upgrade de TLS para `verify-full`
+### 2.2. Cloudflare Hyperdrive com TLS `verify-full`
 
 Conecte o Hyperdrive usando a **Direct Connection** do PostgreSQL (`db.<ref>.supabase.co:5432`) com usuário `autoconecta_app` e `--caching-disabled`.
 
-- **Estado atual em staging (`e21409d1c3e64629bb91335844e15943`):** `--sslmode require` operacional.
-- **Motivo do bloqueio de `verify-full` até o momento:** o Cloudflare Hyperdrive exige `--ca-certificate-id <UUID>` pré-carregado na conta (`[code: 2007]` se omitido), e o arquivo oficial `prod-ca-2021.crt` do Supabase precisa ser baixado via sessão web autenticada no painel do projeto.
+- **Estado atual em staging (`e21409d1c3e64629bb91335844e15943`):** **`--sslmode verify-full` ATIVO**, validando assinatura da autoridade certificadora oficial do Supabase e identidade de hostname (`db.tuxqikpnzzpcnxkpupru.supabase.co`).
+- **Certificado CA registrado na Cloudflare:** `supabase-root-2021-ca` (`UUID: 1a935ddd-eb22-4f98-9765-99ca61cb3727`, `CN=Supabase Root 2021 CA`, válido até `26/04/2031`).
 
-#### Procedimento Exato Para Elevar Staging para `--sslmode verify-full`
+#### Comandos de referência para futuros ambientes (ex.: Produção)
 
-1. Acesse o [Supabase Dashboard](https://supabase.com/dashboard) → projeto `tuxqikpnzzpcnxkpupru` → **Database → Settings → SSL Configuration → Download certificate** (`prod-ca-2021.crt`).
-2. Faça o upload do certificado CA para a conta Cloudflare (`487c35a4b62c1de6169557f2e06528e9`):
+1. Baixe `prod-ca-2021.crt` no [Supabase Dashboard](https://supabase.com/dashboard) → **Database → Settings → SSL Configuration → Download certificate**.
+2. Envie o certificado CA (caso ainda não exista na conta Cloudflare):
    ```bash
-   npx wrangler cert upload certificate-authority --ca-cert ./prod-ca-2021.crt --name supabase-staging-ca
+   npx wrangler cert upload certificate-authority --ca-cert ./prod-ca-2021.crt --name supabase-root-2021-ca
    ```
-3. Copie o `<CA_CERT_UUID>` retornado (ou consulte com `npx wrangler cert list`) e atualize o Hyperdrive existente mantendo ID, usuário e cache desabilitado:
+3. Atualize ou crie o Hyperdrive apontando para `<CA_CERT_UUID>`:
    ```bash
-   npx wrangler hyperdrive update e21409d1c3e64629bb91335844e15943 \
+   npx wrangler hyperdrive update <HYPERDRIVE_ID> \
      --ca-certificate-id <CA_CERT_UUID> \
-     --sslmode verify-full
+     --sslmode verify-full \
+     --caching-disabled
    ```
-4. Confirme a conexão real em `https://autoconecta-staging.hugo-arimateia.workers.dev/api/health` (`HTTP 200`, `"database":"connected"`).
-
-> **Nunca** desabilite a verificação de certificado nem trate `--sslmode require` como equivalente a `verify-full`.
+4. Confirme `GET /api/health` (`HTTP 200`, `"database":"connected"`).
 
 ### 2.3. Secrets de Runtime no Cloudflare Workers
 
@@ -76,8 +75,13 @@ npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
 
 - **URL ativa de homologação:** `https://autoconecta-staging.hugo-arimateia.workers.dev`
 - `.github/workflows/ci.yml`: executa **sem secrets privilegiados** em PRs para `develop` e `main` (`install:all`, `audit:all`, varredura de segredos, `typecheck`, `build`, `test:ratelimit`, Postgres 17 + migrations + seed + Playwright E2E + `test-api.mjs` + `wrangler deploy --dry-run`).
-- `.github/workflows/deploy-staging.yml`: avalia `vars.STAGING_DEPLOY_ENABLED` dentro de um step (`id: gate`) já no contexto do Environment `staging`, garantindo que variáveis de Environment sejam resolvidas corretamente, aplicando migrations antes do Worker, publicando `auth-hash` e `autoconecta-staging` (registrando Commit SHA e Worker Version ID no resumo) e rodando smoke tests pós-deploy. **Não executa `db:seed` nem sobrescreve senhas existentes** durante novos deploys.
-- **Proteção da URL de Homologação (`Cloudflare Access`):** como `autoconecta-staging` mantém `DEMO_MODE=true` e contas demonstrativas de homologação, ative **Cloudflare Access (Zero Trust Free)** em **Cloudflare Dashboard → Workers & Pages → `autoconecta-staging` → Settings → Domains & Routes → `workers.dev` → Enable Cloudflare Access**, limitando o acesso aos e-mails da equipe/banca (e adicionando *Service Token* para smoke tests automatizados caso necessário).
+- `.github/workflows/deploy-staging.yml`: avalia `vars.STAGING_DEPLOY_ENABLED` dentro de um step (`id: gate`) já no contexto do Environment `staging`, garantindo que variáveis de Environment sejam resolvidas corretamente, aplicando migrations antes do Worker, publicando `auth-hash` e `autoconecta-staging` (registrando Commit SHA e Worker Version ID no resumo) e rodando smoke tests pós-deploy (incluindo headers opcionais `CF-Access-Client-Id` e `CF-Access-Client-Secret`). **Não executa `db:seed` nem sobrescreve senhas existentes** durante novos deploys.
+- **Proteção da URL de Homologação (`Cloudflare Access` + Service Token):**
+  1. No **Cloudflare Zero Trust Dashboard → Access → Service Auth → Service Tokens**, crie um *Service Token* (`autoconecta-staging-automation`) e guarde `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` fora do Git.
+  2. Em **Zero Trust → Access → Applications → Add an application → Self-hosted** (ou **Workers & Pages → `autoconecta-staging` → Settings → Domains & Routes → Enable Cloudflare Access**), proteja `autoconecta-staging.hugo-arimateia.workers.dev` com duas regras:
+     - **Allow (Humanos):** e-mails autorizados da equipe/UEPB (`hugo.arimateia@aluno.uepb.edu.br`, orientador/colegas).
+     - **Service Auth (Automação):** regra exigindo o *Service Token* criado acima (para Playwright, `test-api.mjs`, `verify-demo-accounts.mjs` e smoke tests CI enviando `CF-Access-Client-Id` + `CF-Access-Client-Secret`).
+  3. Valide primeiro com o Service Token antes de restringir totalmente a aplicação.
 - **Mantenha Workers Builds nativo desativado** na Cloudflare para que não haja corrida entre deploys do Cloudflare Git e do GitHub Actions.
 
 ---

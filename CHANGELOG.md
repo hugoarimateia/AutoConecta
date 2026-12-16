@@ -2,6 +2,16 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [3.7.0-rc] — 2026-12-16 (Consolidação Final de Infraestrutura, PR `#1` em andamento)
+
+### Adicionado
+- Certificado oficial `prod-ca-2021.crt` (`CN=Supabase Root 2021 CA`) enviado para a Cloudflare (`UUID: 1a935ddd-eb22-4f98-9765-99ca61cb3727`) e Hyperdrive staging `e21409d1c3e64629bb91335844e15943` elevado para **`--sslmode verify-full`** mantendo `--caching-disabled` e role `autoconecta_app`.
+- Suporte nativo a **Cloudflare Access Service Token** (`CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET`) em `playwright.config.ts`, `scripts/test-api.mjs`, `scripts/verify-demo-accounts.mjs`, `deploy-staging.yml` e `deploy-prod.yml`.
+- [`docs/ROADMAP_UI_UX_V4.md`](./docs/ROADMAP_UI_UX_V4.md) e [`docs/RELATORIO_FINAL_INFRAESTRUTURA.md`](./docs/RELATORIO_FINAL_INFRAESTRUTURA.md).
+
+### Corrigido
+- [`.github/workflows/ci.yml`](./.github/workflows/ci.yml): eliminada auto-correspondência na varredura de segredos, adicionado reinício limpo da API Node entre `test:e2e`, `verify:demo-accounts` e `npm test`, e padronizado comando `vite preview` para execução no PR `#1`.
+
 ## [3.6.0-rc] — 2026-12-16 (Em homologação na branch `chore/cloud-integration`)
 
 ### Adicionado

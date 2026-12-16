@@ -102,6 +102,7 @@ npm run db:seed
   E2E_BASE_URL=http://localhost:5173 npm run test:e2e
   API_BASE_URL=http://127.0.0.1:3001/api npm test
   API_BASE_URL=http://127.0.0.1:3001/api npm run verify:demo-accounts
+  # Se apontar contra staging protegido por Cloudflare Access, exporte também CF_ACCESS_CLIENT_ID e CF_ACCESS_CLIENT_SECRET.
   ```
 
 ---

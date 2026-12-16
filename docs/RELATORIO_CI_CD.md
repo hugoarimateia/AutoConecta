@@ -6,13 +6,22 @@
 
 ---
 
-## 1. Diagnóstico Real do Repositório e Limitações do Plano GitHub
+## 1. Diagnóstico Real do Repositório, Plano GitHub Free e GitHub Education
 
 | Item Verificado | Estado Observado | Impacto na Segurança |
 | :--- | :--- | :--- |
-| **Visibilidade do repositório** | **Privado** (requisições anônimas à API REST do GitHub retornam HTTP `403/404`, enquanto `git ls-remote origin` autentica via conta do proprietário). | Sem revisão de plano paga, recursos avançados de governança em repositórios privados ficam restritos. |
-| **Plano GitHub e restrições conhecidas** | Repositório privado em **GitHub Free** **não** dispõe de *Branch Protection Rules* obrigatórias, *Deployment Branch Policies* nem *Required Reviewers* em Environments (diferente de repositórios públicos ou GitHub Pro/Team). | Convenções como `CODEOWNERS` e `pull_request_template.md` atuam apenas como guia organizacional, **não** como bloqueio técnico intransponível caso colaboradores tenham permissão `Write`. |
-| **Proteção contra workflows alterados por colaboradores** | Como um colaborador com permissão de push em branches pode propor alterações em `.github/workflows/`, **nenhum secret de produção** deve ficar acessível automaticamente sem controle rígido do proprietário. | Em repositório privado no GitHub Free, o deploy de **produção** não pode depender apenas de proteção de Environment na interface; exige guarda operacional pelo proprietário. |
+| **Visibilidade e Pull Request ativo** | **Privado** (`git ls-remote origin "refs/pull/*"` confirma **PR `#1`** aberto em `https://github.com/hugoarimateia/AutoConecta/pull/1`). | Requer autenticação para leitura e revisão colaborativa. |
+| **Plano GitHub atual vs. GitHub Education** | Repositório privado em **GitHub Free** **não** dispõe de *Branch Protection Rules* obrigatórias nem *Required Reviewers* em Environments. A solicitação do **GitHub Student Developer Pack** (e-mail institucional UEPB da conta `hugoarimateia`) já foi enviada e aguarda aprovação. | Enquanto o plano estudantil (Pro) estiver pendente, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório contra colaboradores `Write`. |
+| **Decisão de segurança provisória** | Manter `.github/workflows/ci.yml` **sem secrets privilegiados**, manter `STAGING_DEPLOY_ENABLED=false` e preservar deploys remotos sob controle manual do proprietário até a aprovação do GitHub Student Developer Pack e revisão das proteções. | Garante zero exposição de credenciais administrativas de staging ou produção através de PRs. |
+
+---
+
+## 2. Correções Aplicadas ao Pipeline na V3.7 (`PR #1`)
+
+Durante a auditoria do `.github/workflows/ci.yml` após a abertura do PR `#1`, foram corrigidos três potenciais problemas antes da validação remota:
+1. **Falso positivo na varredura de segredos:** substituído o literal que causava auto-correspondência na própria linha do `grep` no `ci.yml` por regex segura (`BEGIN[ ]+(RSA |EC |OPENSSH )?PRIVATE[ ]KEY`).
+2. **Estouro de rate limit em `127.0.0.1` entre suítes no CI:** reinicializado `node backend/dist/server.js` entre `test:e2e`, `verify:demo-accounts` e `npm test` (pois o fallback Node em memória compartilha o contador do loopback `127.0.0.1`).
+3. **Comando de preview Vite e suporte a Cloudflare Access:** padronizado `npx --prefix frontend vite preview --host 127.0.0.1 --port 4173` no `ci.yml` e adicionados cabeçalhos opcionais `CF-Access-Client-Id` / `CF-Access-Client-Secret` nos smoke tests de `deploy-staging.yml` e `deploy-prod.yml`.
 
 ---
 

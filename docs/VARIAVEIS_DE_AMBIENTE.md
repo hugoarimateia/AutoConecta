@@ -64,6 +64,9 @@ Este documento cataloga **apenas os nomes, finalidades e escopos** das variávei
 | `DEMO_INSTRUCTOR_PASSWORD` | Senha aplicada ao perfil `INSTRUTOR` em `seed.ts` e lida pelos testes automatizados | Exclusiva de desenvolvimento/staging; **nunca** usar em produção |
 | `DEMO_SEED_PASSWORD` | Fallback legado opcional caso não utilize variáveis separadas por perfil | Mantida apenas por retrocompatibilidade local |
 | `E2E_BASE_URL` | URL alvo dos testes Playwright (`http://127.0.0.1:8787` ou staging) | Não usar contra produção em testes destrutivos |
+| `CF_ACCESS_CLIENT_ID` | Client ID do Service Token Cloudflare Access (opcional) | Injetado automaticamente em Playwright, `test-api.mjs`, `verify-demo-accounts.mjs` e smoke tests CI |
+| `CF_ACCESS_CLIENT_SECRET` | Client Secret do Service Token Cloudflare Access (opcional) | Secret exclusivo para automação acessar URL protegida pelo Cloudflare Access |
+| `RESET_DEMO_PASSWORDS` | Quando `true`, autoriza `seed.ts` a sobrescrever `senha_hash` já existente | Padrão `false` para preservar credenciais padronizadas |
 | `SOURCE_DB_*` e `TARGET_DATABASE_URL` | Parâmetros exclusivos de `scripts/etl-mariadb-to-postgres.mjs` | Somente para migração inicial MariaDB → PostgreSQL |
 
 ---
