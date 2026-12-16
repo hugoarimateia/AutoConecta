@@ -55,11 +55,14 @@ Este documento cataloga **apenas os nomes, finalidades e escopos** das variávei
 
 ---
 
-## 5. Variáveis de Testes, Migrations Locais e ETL (Somente Local / CI)
+## 5. Variáveis de Testes, Migrations Locais e ETL (Somente Local / CI / Staging Privado)
 
 | Nome | Finalidade | Observação |
 | :--- | :--- | :--- |
-| `DEMO_SEED_PASSWORD` | Senha aplicada aos usuários demonstrativos por `seed.ts` e usada por `test-api.mjs` / Playwright | Obrigatória ao rodar seed/testes; bloqueada em produção |
+| `DEMO_ADMIN_PASSWORD` | Senha aplicada ao perfil `ADMIN` em `seed.ts` e lida por `verify-demo-accounts.mjs` / `test-api.mjs` / Playwright | Exclusiva de desenvolvimento/staging; **nunca** usar em produção |
+| `DEMO_CANDIDATE_PASSWORD` | Senha aplicada ao perfil `CANDIDATO` em `seed.ts` e lida pelos testes automatizados | Exclusiva de desenvolvimento/staging; **nunca** usar em produção |
+| `DEMO_INSTRUCTOR_PASSWORD` | Senha aplicada ao perfil `INSTRUTOR` em `seed.ts` e lida pelos testes automatizados | Exclusiva de desenvolvimento/staging; **nunca** usar em produção |
+| `DEMO_SEED_PASSWORD` | Fallback legado opcional caso não utilize variáveis separadas por perfil | Mantida apenas por retrocompatibilidade local |
 | `E2E_BASE_URL` | URL alvo dos testes Playwright (`http://127.0.0.1:8787` ou staging) | Não usar contra produção em testes destrutivos |
 | `SOURCE_DB_*` e `TARGET_DATABASE_URL` | Parâmetros exclusivos de `scripts/etl-mariadb-to-postgres.mjs` | Somente para migração inicial MariaDB → PostgreSQL |
 

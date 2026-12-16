@@ -108,8 +108,12 @@ jobs:
 
       - name: Aplicar migrations PostgreSQL, validar privilégios e executar seed isolado
         run: |
-          export DEMO_SEED_PASSWORD="CiSeed!$(date +%s)_Temp"
-          echo "DEMO_SEED_PASSWORD=${DEMO_SEED_PASSWORD}" >> $GITHUB_ENV
+          export DEMO_ADMIN_PASSWORD="CiAdm!$(date +%s)_Temp"
+          export DEMO_CANDIDATE_PASSWORD="CiCand!$(date +%s)_Temp"
+          export DEMO_INSTRUCTOR_PASSWORD="CiInst!$(date +%s)_Temp"
+          echo "DEMO_ADMIN_PASSWORD=${DEMO_ADMIN_PASSWORD}" >> $GITHUB_ENV
+          echo "DEMO_CANDIDATE_PASSWORD=${DEMO_CANDIDATE_PASSWORD}" >> $GITHUB_ENV
+          echo "DEMO_INSTRUCTOR_PASSWORD=${DEMO_INSTRUCTOR_PASSWORD}" >> $GITHUB_ENV
           npm run db:migrate
           NODE_PATH=./backend/node_modules node -e "
             const { Client } = require('pg');

@@ -76,7 +76,8 @@ npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
 
 - **URL ativa de homologação:** `https://autoconecta-staging.hugo-arimateia.workers.dev`
 - `.github/workflows/ci.yml`: executa **sem secrets privilegiados** em PRs para `develop` e `main` (`install:all`, `audit:all`, varredura de segredos, `typecheck`, `build`, `test:ratelimit`, Postgres 17 + migrations + seed + Playwright E2E + `test-api.mjs` + `wrangler deploy --dry-run`).
-- `.github/workflows/deploy-staging.yml`: avalia `vars.STAGING_DEPLOY_ENABLED` dentro de um step (`id: gate`) já no contexto do Environment `staging`, garantindo que variáveis de Environment sejam resolvidas corretamente, aplicando migrations antes do Worker, publicando `auth-hash` e `autoconecta-staging` (registrando Commit SHA e Worker Version ID no resumo) e rodando smoke tests pós-deploy.
+- `.github/workflows/deploy-staging.yml`: avalia `vars.STAGING_DEPLOY_ENABLED` dentro de um step (`id: gate`) já no contexto do Environment `staging`, garantindo que variáveis de Environment sejam resolvidas corretamente, aplicando migrations antes do Worker, publicando `auth-hash` e `autoconecta-staging` (registrando Commit SHA e Worker Version ID no resumo) e rodando smoke tests pós-deploy. **Não executa `db:seed` nem sobrescreve senhas existentes** durante novos deploys.
+- **Proteção da URL de Homologação (`Cloudflare Access`):** como `autoconecta-staging` mantém `DEMO_MODE=true` e contas demonstrativas de homologação, ative **Cloudflare Access (Zero Trust Free)** em **Cloudflare Dashboard → Workers & Pages → `autoconecta-staging` → Settings → Domains & Routes → `workers.dev` → Enable Cloudflare Access**, limitando o acesso aos e-mails da equipe/banca (e adicionando *Service Token* para smoke tests automatizados caso necessário).
 - **Mantenha Workers Builds nativo desativado** na Cloudflare para que não haja corrida entre deploys do Cloudflare Git e do GitHub Actions.
 
 ---

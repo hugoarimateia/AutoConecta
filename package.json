@@ -28,6 +28,7 @@
     "test": "node scripts/test-api.mjs",
     "test:ratelimit": "node scripts/test-rate-limit.mjs",
     "test:e2e": "npx playwright test",
+    "verify:demo-accounts": "node scripts/verify-demo-accounts.mjs",
     "deploy:dry-run": "npx wrangler deploy --dry-run --outdir .wrangler/dry-run",
     "audit:all": "npm audit --audit-level=high && npm --prefix backend audit --audit-level=high && npm --prefix frontend audit --audit-level=high"
   },

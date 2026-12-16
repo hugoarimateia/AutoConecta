@@ -28,6 +28,7 @@
 
 ## 2. Evidências Reais Mais Recentes (V3.5)
 
+- **Verificação das 10 contas oficiais (`npm run verify:demo-accounts`):** `10/10` logins válidos (hashes `bcrypt` cost 10 em `public.usuarios.senha_hash`, senhas parametrizadas por perfil via `DEMO_ADMIN_PASSWORD`, `DEMO_CANDIDATE_PASSWORD` e `DEMO_INSTRUCTOR_PASSWORD` com registro privado em `DEMO_CREDENTIALS.local.md`), RBAC por perfil (`ADMIN=200`, `CANDIDATO/INSTRUTOR=403` em `/admin`), restrições RN01 de `pendente@autoconecta.test` e `recusado@autoconecta.test` validadas (`409` no agendamento e ocultos na busca), contas manuais preservadas e `DEMO_CREDENTIALS.local.md` ignorado pelo `.gitignore`.
 - **`GET /api/health`:** `200 OK` (`{"status":"ok","service":"autoconecta-api","database":"connected","demoMode":true,"timezone":"America/Fortaleza"}`).
 - **Rate Limiting determinístico (`npm run test:ratelimit`):** **`6/6` cenários aprovados** (limite IP, limite IP+e-mail, contorno por alteração de corpo, isolamento de vítima em outro IP, concorrência atômica e expiração/poda).
 - **Suíte [scripts/test-api.mjs](file:///d:/Documentos/Projetos/AutoConecta/scripts/test-api.mjs) contra staging (`31` cenários):** **`31 APROVADO(S), 0 REPROVADO(S)`**, incluindo **`SEC-RATELIMIT`** (`429 Too Many Requests` + `Retry-After=7s`), **`SEC-RATELIMIT-BYPASS`** (`429` mantido ao variar e-mail e spoofar `X-Forwarded-For`) e **`SEC-RATELIMIT-RECOVERY`** (`200 OK` após expiração da janela).

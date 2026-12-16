@@ -8,8 +8,10 @@
    - Tokens JWT HMAC (`jsonwebtoken`) assinados no servidor com segredo `JWT_SECRET` injetado via secret de ambiente (nunca em código ou frontend).
    - Cookies `HttpOnly` e `SameSite=Lax`, com flag `Secure` ativada automaticamente em HTTPS, `staging` e `production`.
    - Nenhuma query ou endpoint expõe `senha_hash`.
-   - Zero senhas demonstrativas no bundle público (`LoginPage.tsx` limpa) ou em arquivos versionados.
+   - Zero senhas demonstrativas no bundle público (`LoginPage.tsx` limpa) ou em arquivos versionados no Git.
+   - Credenciais demonstrativas de homologação são parametrizadas por perfil via `DEMO_ADMIN_PASSWORD`, `DEMO_CANDIDATE_PASSWORD` e `DEMO_INSTRUCTOR_PASSWORD` (com registro privado local exclusivo em `DEMO_CREDENTIALS.local.md`, bloqueado pelo `.gitignore`, e uso estritamente restrito a `staging` — proibidas em `production`).
    - Guarda explícita em [`backend/src/database/db-guard.ts`](../backend/src/database/db-guard.ts) bloqueia execução acidental de `db:init` / `db:seed` contra produção (`jwwvzhmxciiyvfzscgjo`) ou contra hosts remotos sem opt-in explícito (`ALLOW_REMOTE_STAGING_DB=true` + `APP_ENV=staging`).
+   - **Proteção recomendada da homologação (`Cloudflare Access`):** antes de compartilhar a URL `https://autoconecta-staging.hugo-arimateia.workers.dev` externamente, recomenda-se ativar **Cloudflare Access** (plano Zero Trust Free até 50 usuários) no painel **Workers & Pages → `autoconecta-staging` → Settings → Domains & Routes → Enable Cloudflare Access**, restringindo acesso ao subdomínio `workers.dev` por e-mails autorizados (evitando acesso ao painel `ADMIN` demonstrativo por terceiros não autorizados).
 2. **Proteção CSRF e Origem:**
    - Double-submit cookie (`X-CSRF-Token` comparado via `crypto.timingSafeEqual`).
    - Validação dinâmica de cabeçalhos `Origin` e `Referer` contra allowlist (`CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`) e mesma origem HTTPS da requisição.

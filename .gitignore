@@ -51,3 +51,7 @@ test-results/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Credenciais demonstrativas privadas locais (somente homologação)
+DEMO_CREDENTIALS.local.md
+*.local.md

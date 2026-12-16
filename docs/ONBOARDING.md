@@ -60,14 +60,18 @@ npm run db:migrate
 
 **Linux / macOS:**
 ```bash
-export DEMO_SEED_PASSWORD="MinhaSenhaLocal!2026"
+export DEMO_ADMIN_PASSWORD="<senha_admin_local>"
+export DEMO_CANDIDATE_PASSWORD="<senha_candidato_local>"
+export DEMO_INSTRUCTOR_PASSWORD="<senha_instrutor_local>"
 npm run db:migrate
 npm run db:seed
 ```
 
 **Windows (PowerShell):**
 ```powershell
-$env:DEMO_SEED_PASSWORD = "MinhaSenhaLocal!2026"
+$env:DEMO_ADMIN_PASSWORD = "<senha_admin_local>"
+$env:DEMO_CANDIDATE_PASSWORD = "<senha_candidato_local>"
+$env:DEMO_INSTRUCTOR_PASSWORD = "<senha_instrutor_local>"
 npm run db:migrate
 npm run db:seed
 ```
@@ -94,9 +98,10 @@ npm run db:seed
   # Instalar navegador do Playwright (apenas na primeira vez)
   npx playwright install chromium
 
-  # Com o backend e o frontend em execução e DEMO_SEED_PASSWORD definida:
+  # Com o backend e o frontend em execução e variáveis DEMO_*_PASSWORD definidas no .env:
   E2E_BASE_URL=http://localhost:5173 npm run test:e2e
   API_BASE_URL=http://127.0.0.1:3001/api npm test
+  API_BASE_URL=http://127.0.0.1:3001/api npm run verify:demo-accounts
   ```
 
 ---

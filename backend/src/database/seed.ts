@@ -52,14 +52,29 @@ export async function runSeed(): Promise<void> {
     throw new Error('[DB:SEED] Operação bloqueada: DEMO_MODE deve estar ativo para executar o seed.');
   }
 
-  const seedPassword = process.env.DEMO_SEED_PASSWORD;
-  if (!seedPassword || seedPassword.length < 8) {
+  const fallbackPassword = process.env.DEMO_SEED_PASSWORD;
+  const adminPassword = process.env.DEMO_ADMIN_PASSWORD || fallbackPassword;
+  const candidatePassword = process.env.DEMO_CANDIDATE_PASSWORD || fallbackPassword;
+  const instructorPassword = process.env.DEMO_INSTRUCTOR_PASSWORD || fallbackPassword;
+
+  if (
+    !adminPassword ||
+    adminPassword.length < 8 ||
+    !candidatePassword ||
+    candidatePassword.length < 8 ||
+    !instructorPassword ||
+    instructorPassword.length < 8
+  ) {
     throw new Error(
-      '[DB:SEED] Defina DEMO_SEED_PASSWORD (>= 8 caracteres) no ambiente antes de executar o seed.'
+      '[DB:SEED] Defina DEMO_ADMIN_PASSWORD, DEMO_CANDIDATE_PASSWORD e DEMO_INSTRUCTOR_PASSWORD (>= 8 caracteres; ou DEMO_SEED_PASSWORD legado) antes de executar o seed.'
     );
   }
 
-  const demoPassHash = await bcrypt.hash(seedPassword, 10);
+  const [adminPassHash, candidatePassHash, instructorPassHash] = await Promise.all([
+    bcrypt.hash(adminPassword, 10),
+    bcrypt.hash(candidatePassword, 10),
+    bcrypt.hash(instructorPassword, 10),
+  ]);
   const today = new Date();
   const validadeFutura = formatSqlDate(addDays(today, 365));
   const validadeFutura2 = formatSqlDate(addDays(today, 540));
@@ -73,6 +88,13 @@ export async function runSeed(): Promise<void> {
       uf: string;
       perfil: 'CANDIDATO' | 'INSTRUTOR' | 'ADMIN';
     }): Promise<number> {
+      const targetPassHash =
+        data.perfil === 'ADMIN'
+          ? adminPassHash
+          : data.perfil === 'INSTRUTOR'
+          ? instructorPassHash
+          : candidatePassHash;
+
       const existing = await conn.query<{ id: number }>(
         'SELECT id FROM usuarios WHERE LOWER(email) = LOWER($1) LIMIT 1',
         [data.email]
@@ -83,7 +105,7 @@ export async function runSeed(): Promise<void> {
           `UPDATE usuarios
               SET nome = $1, telefone = $2, municipio = $3, uf = $4, perfil = $5, senha_hash = $6, status_conta = 'ATIVO'
             WHERE id = $7`,
-          [data.nome, data.telefone, data.municipio, data.uf, data.perfil, demoPassHash, id]
+          [data.nome, data.telefone, data.municipio, data.uf, data.perfil, targetPassHash, id]
         );
         return id;
       }
@@ -91,7 +113,7 @@ export async function runSeed(): Promise<void> {
         `INSERT INTO usuarios (nome, email, senha_hash, telefone, municipio, uf, perfil, status_conta)
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'ATIVO')
          RETURNING id`,
-        [data.nome, data.email, demoPassHash, data.telefone, data.municipio, data.uf, data.perfil]
+        [data.nome, data.email, targetPassHash, data.telefone, data.municipio, data.uf, data.perfil]
       );
       return res.insertId;
     }

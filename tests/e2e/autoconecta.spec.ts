@@ -1,6 +1,14 @@
+import crypto from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
-const demoPassword = process.env.DEMO_SEED_PASSWORD;
+const legacyPassword = process.env.DEMO_SEED_PASSWORD;
+const demoAdminPassword = process.env.DEMO_ADMIN_PASSWORD || legacyPassword;
+const demoCandidatePassword = process.env.DEMO_CANDIDATE_PASSWORD || legacyPassword;
+const demoInstructorPassword = process.env.DEMO_INSTRUCTOR_PASSWORD || legacyPassword;
+const hasAllProfilePasswords = Boolean(
+  demoAdminPassword && demoCandidatePassword && demoInstructorPassword
+);
+const ephemeralSignupPassword = `E2eTmp!_${crypto.randomBytes(8).toString('hex')}`;
 
 function attachRuntimeErrorGuard(page: Page) {
   const pageErrors: string[] = [];
@@ -74,7 +82,10 @@ test.describe('AutoConecta — Rotas Públicas, Fallback SPA e Segurança no Bun
 });
 
 test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)', () => {
-  test.skip(!demoPassword, 'Defina DEMO_SEED_PASSWORD para executar os fluxos E2E autenticados.');
+  test.skip(
+    !hasAllProfilePasswords,
+    'Defina DEMO_ADMIN_PASSWORD, DEMO_CANDIDATE_PASSWORD e DEMO_INSTRUCTOR_PASSWORD (ou DEMO_SEED_PASSWORD legado) para executar os fluxos E2E autenticados.'
+  );
 
   test('cadastro de novo candidato fictício e logout limpo', async ({ page }, testInfo) => {
     const { pageErrors, consoleErrors } = attachRuntimeErrorGuard(page);
@@ -86,8 +97,8 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
     await page.locator('#reg-tel').fill('(83) 99912-3456');
     await page.locator('#reg-mun').fill('Patos');
     await page.locator('#reg-uf').fill('PB');
-    await page.locator('#reg-senha').fill(demoPassword!);
-    await page.locator('#reg-conf').fill(demoPassword!);
+    await page.locator('#reg-senha').fill(ephemeralSignupPassword);
+    await page.locator('#reg-conf').fill(ephemeralSignupPassword);
     await page.locator('input[type="checkbox"]').check();
     await page.getByRole('button', { name: /criar conta/i }).click();
 
@@ -105,7 +116,7 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
 
     await page.goto('/login');
     await page.locator('#login-email').fill('candidato@autoconecta.test');
-    await page.locator('#login-password').fill(demoPassword!);
+    await page.locator('#login-password').fill(demoCandidatePassword!);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await expect(page).toHaveURL(/\/candidato/);
@@ -147,7 +158,7 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
 
     await page.goto('/login');
     await page.locator('#login-email').fill('instrutor@autoconecta.test');
-    await page.locator('#login-password').fill(demoPassword!);
+    await page.locator('#login-password').fill(demoInstructorPassword!);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await expect(page).toHaveURL(/\/instrutor/);
@@ -181,7 +192,7 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
 
     await page.goto('/login');
     await page.locator('#login-email').fill('admin@autoconecta.test');
-    await page.locator('#login-password').fill(demoPassword!);
+    await page.locator('#login-password').fill(demoAdminPassword!);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await expect(page).toHaveURL(/\/admin/);
