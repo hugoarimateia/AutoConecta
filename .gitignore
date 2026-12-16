@@ -45,6 +45,7 @@ backend/storage/demo/*
 
 # Relatórios de testes e logs
 playwright-report/
+blob-report/
 test-results/
 *.log
 npm-debug.log*

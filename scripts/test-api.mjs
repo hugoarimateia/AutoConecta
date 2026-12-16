@@ -637,27 +637,61 @@ async function run() {
     return `candidato=403, instrutor=403, auditoria=${rAdm.data.auditoria.length} eventos`;
   });
 
-  await test('SEC-RATELIMIT', 'Rate limiting em tentativas repetidas de login bloqueia com HTTP 429', async () => {
+  let observedRetryAfter = 60;
+  await test('SEC-RATELIMIT', 'Rate limiting em tentativas repetidas de login bloqueia com HTTP 429 e Retry-After', async () => {
     const rl = new SessionClient('ratelimit');
-    let hit429 = false;
-    for (let batch = 0; batch < 5 && !hit429; batch += 1) {
+    let hit429Response = null;
+    for (let batch = 0; batch < 5 && !hit429Response; batch += 1) {
       const responses = await Promise.all(
-        Array.from({ length: 10 }, () =>
-          rl.req(
-            'POST',
-            '/auth/login',
-            { email: 'naoexiste@autoconecta.test', senha: 'SenhaErradaQualquer' },
-            { headers: { 'X-Forwarded-For': '198.51.100.99' } }
-          )
+        Array.from({ length: 8 }, () =>
+          rl.req('POST', '/auth/login', {
+            email: 'naoexiste@autoconecta.test',
+            senha: 'SenhaErradaQualquer',
+          })
         )
       );
-      if (responses.some((r) => r.status === 429)) {
-        hit429 = true;
-      }
+      hit429Response = responses.find((r) => r.status === 429) || null;
     }
-    assert(hit429, 'Esperado HTTP 429 após exceder limite de tentativas em /auth/login');
-    return '429 Too Many Requests acionado';
+    assert(hit429Response, 'Esperado HTTP 429 após exceder limite de tentativas em /auth/login');
+    const retryAfterRaw = hit429Response.headers.get('retry-after');
+    const retryAfterNum = Number(retryAfterRaw);
+    assert(
+      Number.isFinite(retryAfterNum) && retryAfterNum >= 1,
+      `Header Retry-After ausente ou inválido na resposta 429 (recebido: ${retryAfterRaw})`
+    );
+    observedRetryAfter = retryAfterNum;
+    assert(
+      hit429Response.data?.code === 'TOO_MANY_REQUESTS',
+      `Código esperado TOO_MANY_REQUESTS, obteve ${hit429Response.data?.code}`
+    );
+    return `429 Too Many Requests acionado (Retry-After=${retryAfterNum}s)`;
   });
+
+  await test('SEC-RATELIMIT-BYPASS', 'Alterar e-mail no corpo ou spoofar X-Forwarded-For não contorna o bloqueio', async () => {
+    const bypass = new SessionClient('ratelimit-bypass');
+    const res = await bypass.req(
+      'POST',
+      '/auth/login',
+      { email: `outro-${Date.now()}@autoconecta.test`, senha: 'SenhaErradaQualquer' },
+      { headers: { 'X-Forwarded-For': '203.0.113.77' } }
+    );
+    assert(res.status === 429, `Tentativa de contorno deveria receber HTTP 429, obteve ${res.status}`);
+    return 'Bloqueio mantido mesmo alterando corpo/e-mail e X-Forwarded-For';
+  });
+
+  if (process.env.VERIFY_RATELIMIT_RECOVERY === 'true') {
+    await test('SEC-RATELIMIT-RECOVERY', 'Expiração da janela libera novamente o login legítimo', async () => {
+      const waitMs = (Math.min(observedRetryAfter, 65) + 2) * 1000;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      const clean = new SessionClient('recovery');
+      const res = await clean.req('POST', '/auth/login', {
+        email: 'candidato@autoconecta.test',
+        senha: DEMO_SEED_PASSWORD,
+      });
+      assert(res.status === 200, `Login legítimo após expiração deveria retornar 200, obteve ${res.status}`);
+      return `Login legítimo restabelecido após ${Math.round(waitMs / 1000)}s`;
+    });
+  }
 
   const passed = results.filter((r) => r.status === 'APROVADO').length;
   const failed = results.filter((r) => r.status === 'REPROVADO').length;
