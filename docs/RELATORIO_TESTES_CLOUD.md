@@ -1,42 +1,77 @@
-# Relatório de Testes e Validações Cloud V3.4 — AutoConecta
+# Relatório de Testes e Validações Cloud V3.5 — AutoConecta
 
-**Data da última execução:** 15/12/2026  
-**URL Alvo Validada:** `https://autoconecta-staging.hugo-arimateia.workers.dev` (Worker Version `49dcb5c0-980c-4c97-b017-785903c11aef`)
+**Data da última execução:** 16/12/2026  
+**URL Alvo Validada:** `https://autoconecta-staging.hugo-arimateia.workers.dev` (Worker Version `53b03837-5b73-4647-84d9-9b289de0ef08`)
 
 ---
 
-## 1. Resumo dos Resultados
+## 1. Resumo Executivo dos Resultados
 
-| Conjunto | Resultado | Observação |
+| Conjunto | Resultado | Evidência Real |
 | :--- | :--- | :--- |
-| Typecheck + Build + Staging Dry-Run | **APROVADO** | `npm run typecheck`, `npm run build` e `wrangler deploy --env staging --dry-run` com exit `0`. |
+| Typecheck + Build + Staging Dry-Run | **APROVADO** | `npm run typecheck`, `npm run build` e `npx wrangler deploy --env staging --dry-run` com exit `0` e binding `AuthRateLimiterDO`. |
 | Banco Staging (`tuxqikpnzzpcnxkpupru`) + Hyperdrive | **APROVADO** | `GET /api/health` retornou `200 OK` com `"database":"connected"` e `"demoMode":true`. |
-| Edge Function `auth-hash` (staging remoto) | **APROVADO** | Segurança (`401/415/413/400`), hash (`175 ms`), verify (`187 ms`) e 5x concorrência (`477–488 ms`) aprovados. |
-| Suíte `scripts/test-api.mjs` contra Staging (`29` testes) | **28 APROVADO(S), 1 REPROVADO** | Todos os fluxos de negócio/RN01–RN07/concorrência/Storage passaram; `SEC-RATELIMIT` reprovou na borda Free (explicado abaixo). |
-| Fluxo `/api/auth/logout` + cookies HTTPS (`HttpOnly` + `Secure`) | **APROVADO** | `login=200`, `hasHttpOnly=true`, `hasSecure=true`, `logout=200`, `/auth/me=401` após logout. |
-| Storage Privado (acesso anônimo bloqueado) + Varredura de Bundle | **APROVADO** | Endpoint público retorna `400 NoSuchBucket`; `BUNDLE_LEAKS=0` em `frontend/dist/assets/*.js`. |
-| Telemetria Cloudflare (`wrangler tail`) | **APROVADO (`76` reqs)** | `0` exceções, `0` `exceededCpu`, `cpuTime` de login em `3–5 ms`. |
-| Inspeção Chrome DevTools / Playwright E2E | **NÃO EXECUTADO** | `DevToolsActivePort (ENOENT)` no Chrome do host e `@playwright/test` não instalado localmente. |
-| GitHub Actions CI & `deploy-staging.yml` no GitHub | **NÃO EXECUTADO** | Aguarda abertura de PR para `develop` e cadastro dos secrets de staging no repositório GitHub. |
+| Rate Limiting Determinístico (`npm run test:ratelimit`) | **APROVADO (`6/6`)** | `scripts/test-rate-limit.mjs` validou janelas por IP, IP+e-mail, contorno de corpo, não bloqueio de terceiros, concorrência e expiração/poda. |
+| Suíte `scripts/test-api.mjs` contra Staging (`31` cenários) | **APROVADO (`31/31`)** | Todos os **29** testes originais (incluindo `SEC-RATELIMIT` `429` + `Retry-After`) mais **`SEC-RATELIMIT-BYPASS`** e **`SEC-RATELIMIT-RECOVERY`** aprovados. |
+| Playwright E2E Headless (`@playwright/test@1.66.0`) | **APROVADO (`12/12`)** | `6` testes em `Desktop Chromium` + `6` testes em `Mobile Chromium` aprovados contra staging (`2.1m`), `trace: 'off'`. |
+| Telemetria Cloudflare (`wrangler tail`) | **APROVADO (`321` eventos)** | `271` execuções HTTP + `50` invocações `AuthRateLimiterDO`; `0` exceções e `0` `exceededCpu`. |
+| GitHub Actions CI & `deploy-staging.yml` no GitHub | **PRONTO / AGUARDANDO PR** | Workflows atualizados em `chore/cloud-integration`; execução no GitHub aguarda abertura/push do PR e secrets de staging. |
 
 ---
 
-## 2. Detalhamento da Suíte `scripts/test-api.mjs` em Homologação
+## 2. Detalhamento da Suíte `scripts/test-api.mjs` em Homologação (`31/31`)
 
 | Código | Descrição | Status | Evidência Real |
 | :--- | :--- | :--- | :--- |
 | `INFRA-01` | Health check + PostgreSQL + `no-store` | **APROVADO** | `200 OK`, `database=connected`, `Cache-Control: private, no-store, no-cache, must-revalidate` |
 | `INFRA-02` | Rota `/api` inexistente retorna JSON 404 | **APROVADO** | `404 application/json` (`NOT_FOUND`) |
-| `TA01.1` / `TA01.2` | Cadastro válido (sem `senha_hash`) e rejeição de inválido/`ADMIN` | **APROVADO** | `201` (`user_id=15`) e `400` |
+| `TA01.1` / `TA01.2` | Cadastro válido (sem `senha_hash`) e rejeição de inválido/`ADMIN` | **APROVADO** | `201` (`user_id=24`) e `400` para `ADMIN`/campos inválidos |
 | `AUTH-01` | Login 3 perfis + `/auth/me` + credencial incorreta | **APROVADO** | `CANDIDATO`, `INSTRUTOR`, `PENDENTE`, `ADMIN` autenticados; incorreta `401` |
 | `SEC-CSRF` | Bloqueio mutação autenticada sem `X-CSRF-Token` | **APROVADO** | `403 Forbidden` |
-| `TA02.1` / `TA02.2` / `TA03.1` | Busca filtros/vazia e perfil público sem vazar docs | **APROVADO** | Apenas aprovados exibidos; docs privados omitidos |
-| `RN01-BLOCK` | Bloqueio de agendamento para instrutor pendente | **APROVADO** | `409 Conflict` (após ajuste de ordem em `booking.service.ts`) |
-| `TA04.1` / `TA11.1` / `TA09.2` / `TA04.2` | Agendamento, confirmação, bloqueio exclusão veículo, conflito | **APROVADO** | `201` → `200` → `409` veículo → `409` conflito |
-| `RN02-CONC` | Concorrência real: 2 confirmações simultâneas no mesmo horário | **APROVADO** | `1x 200` + `1x 409` garantido sob transação e constraint `EXCLUDE USING GIST` |
-| `TA11.2` | Reagendamento recusa preserva `CONFIRMADO` + aceite atualiza | **APROVADO** | `2027-01-08 10:00` confirmado |
-| `TA07.2` / `TA06.1` | Bloqueio avaliação antecipada + pagamento demo + idempotência | **APROVADO** | `409` RN06; recusa/retentativa/confirmação + `idempotentReplay=true` |
-| `TA15.1` / `TA12.1` / `TA05.1` / `TA07.1` | Chat + bloqueio terceiro, conclusão aula, progresso, avaliação | **APROVADO** | Terceiro `403`; outro instrutor `403`; relatório e avaliação 5/5 gravados |
-| `TA08.1` / `TA08.2` | Upload privado Supabase Storage + magic bytes + download RBAC | **APROVADO** | `.txt` enviado (`201`), dono/admin `200`, candidato `403`; `.pdf` falso `400` |
-| `TA13.1` / `TA14.1` / `TA16.1` / `TA17.1` | Financeiro, aprovação admin, denúncia, RBAC admin + auditoria | **APROVADO** | `bruto=R$320, liquido=R$288`; candidato/instrutor `403`; auditoria `25` eventos |
-| `SEC-RATELIMIT` | Bloqueio HTTP `429` em rajada de `/api/auth/login` | **REPROVADO** | 50 requisições rápidas em `5` lotes retornaram `401` na borda Free devido à consistência eventual/sharding do binding `ratelimits` da Cloudflare (detalhes em [`docs/SEGURANCA.md`](./SEGURANCA.md)) |
+| `TA02.1` / `TA02.2` / `TA03.1` | Busca filtros/vazia e perfil público sem vazar docs | **APROVADO** | `1` aprovado retornado; busca vazia `0`; perfil `Carlos Silva, 1 veículo(s)` |
+| `RN01-BLOCK` | Bloqueio de agendamento para instrutor pendente | **APROVADO** | `409 Conflict` |
+| `TA04.1` / `TA11.1` / `TA09.2` / `TA04.2` | Agendamento, confirmação, bloqueio exclusão veículo, conflito | **APROVADO** | `agendamento_id=13, preco=80.00` → `CONFIRMADO` → `409` vínculo veículo → `409` conflito RN02 |
+| `RN02-CONC` | Concorrência real: 2 confirmações simultâneas no mesmo horário | **APROVADO** | `1x 200` + `1x 409` garantido sob transação e `EXCLUDE USING GIST` |
+| `TA11.2` | Reagendamento recusa preserva `CONFIRMADO` + aceite atualiza | **APROVADO** | Reagendado para `2027-01-08 10:00` |
+| `TA07.2` / `TA06.1` | Bloqueio avaliação antecipada + pagamento demo + idempotência | **APROVADO** | `409` RN06; `payment_id=6` confirmado + replay idempotente |
+| `TA15.1` / `TA12.1` / `TA05.1` / `TA07.1` | Chat + bloqueio terceiro, conclusão aula, progresso, avaliação | **APROVADO** | Terceiro `403`; outro instrutor `403`; relatório `#5` e nota `5/5` + duplicata `409` |
+| `TA08.1` / `TA08.2` | Upload privado Supabase Storage + magic bytes + download RBAC | **APROVADO** | `doc_id=6` privado OK; `.pdf` falso `400` magic bytes bloqueado |
+| `TA13.1` / `TA14.1` / `TA16.1` / `TA17.1` | Financeiro, aprovação admin, denúncia, RBAC admin + auditoria | **APROVADO** | `bruto=R$400, liquido=R$360`; `instrutor_id=12` aprovado; `denuncia_id=4` resolvida; `candidato=403, instrutor=403`, auditoria `25` eventos |
+| `SEC-RATELIMIT` | Rajada repetida em `/api/auth/login` bloqueia com HTTP `429` | **APROVADO** | **`429 Too Many Requests` + `Retry-After=7s`** (`TOO_MANY_REQUESTS`) via `AuthRateLimiterDO` |
+| `SEC-RATELIMIT-BYPASS` | Alterar e-mail no corpo ou spoofar `X-Forwarded-For` não contorna | **APROVADO** | Bloqueio `429` mantido com outro e-mail e `X-Forwarded-For: 203.0.113.77` |
+| `SEC-RATELIMIT-RECOVERY` | Expiração da janela restabelece login legítimo | **APROVADO** | Login `candidato@autoconecta.test` retornou `200 OK` após aguardar `9s` (`Retry-After + 2s`) |
+
+---
+
+## 3. Detalhamento Playwright E2E Headless (`12/12`)
+
+Executado em modo headless com `@playwright/test@1.66.0` (Chromium próprio `160.0.8195.19 / v1259`) diretamente sobre **`https://autoconecta-staging.hugo-arimateia.workers.dev`** nos projetos `Desktop Chromium` e `Mobile Chromium (Pixel 5)`:
+
+| Cenário E2E | Desktop Chromium | Mobile Chromium | Cobertura Validada |
+| :--- | :---: | :---: | :--- |
+| Login sem senha hardcoded + erro de credenciais inválidas | **PASS (5.8s)** | **PASS (5.2s)** | Ausência de `AutoConecta@123`, banner de erro visível, `0` `pageerror`/`console.error`. |
+| Fallback SPA no reload (F5) + JSON `404` em `/api/*` | **PASS (5.0s)** | **PASS (3.6s)** | `/cadastro` preservado no reload; `/api/rota-inexistente-e2e` retorna `404 application/json`. |
+| Cadastro público de candidato fictício + logout | **PASS (6.4s)** | **PASS (7.0s)** | Formulário completo, redirecionamento `/candidato`, botão visível `Sair` Desktop/Mobile. |
+| Candidato: login, F5, busca, perfil, agenda, progresso, avaliações e chat | **PASS (12.1s)** | **PASS (13.7s)** | Sessão persistida no F5, `Carlos Silva`, fluxo até `/candidato/agendar/:id`, `/aulas`, `/progresso`, `/avaliacoes`, `/mensagens`. |
+| Instrutor: login, veículos, disponibilidade, upload privado e agenda | **PASS (10.8s)** | **PASS (12.9s)** | Veículo `QFA1A21`, envio de `.txt` fictício em `/instrutor/credenciais`, agenda, logout. |
+| Admin: login, validação profissional, denúncias e auditoria | **PASS (10.8s)** | **PASS (12.9s)** | Filas carregadas, tabela `Trilha de auditoria` visível em ambos os viewports, logout. |
+
+---
+
+## 4. Telemetria Real de CPU e Latência (`321` Eventos Cloudflare)
+
+Capturado com `npx wrangler tail --env staging --format json` durante a bateria E2E + suíte API:
+
+| Grupo / Endpoint | Invocações | `cpuTime` mín / p50 / p95 / máx (ms) | `wallTime` mín / p50 / p95 / máx (ms) | `exceededCpu` |
+| :--- | :---: | :---: | :---: | :---: |
+| **Worker HTTP (todas as rotas `/api/*`)** | `271` | `0 / 7 / 27 / 44` *(média `9.0`)* | `2 / 280 / 1522 / 1966` *(média `413.24`)* | **`0`** |
+| **Durable Object `AuthRateLimiterDO` (SQLite)** | `50` | `0 / 0 / 1 / 4` *(média `0.16`)* | `0 / 15 / 59 / 94` *(média `22.3`)* | **`0`** |
+| `POST /api/auth/register` | `9` | `6 / 16 / 39 / 44` | `138 / 1522 / 1946 / 1966` | `0` |
+| `POST /api/agendamentos/13/pagamento` | `2` | `15 / 15 / 15 / 39` | `1057 / 1057 / 1057 / 1087` | `0` |
+| `POST /api/auth/login` (`200`/`401`/`429`) | `38` | `0 / 9 / 34 / 37` | `115 / 505 / 707 / 870` | `0` |
+| `GET /api/registros-aula` | `3` | `8 / 16 / 16 / 37` | `274 / 307 / 307 / 312` | `0` |
+| `GET /api/agendamentos` | `22` | `2 / 6 / 10 / 33` | `112 / 294 / 330 / 350` | `0` |
+| `POST /api/documentos` | `5` | `6 / 27 / 30 / 32` | `142 / 1442 / 1686 / 1761` | `0` |
+| `GET /api/auth/me` | `65` | `1 / 6 / 11 / 19` | `2 / 268 / 294 / 313` | `0` |
+
+> **Análise objetiva:** O reuso de `ctx.pgClient` dentro de `withTransaction` (`backend/src/config/database.ts`) e o middleware `cors` cacheado (`backend/src/app.ts`) reduziram a mediana de `wallTime` de `365 ms` (V3.4) para `280 ms` (V3.5), a média de `wallTime` de `605.88 ms` para `413.24 ms`, e o pico máximo de `cpuTime` de `50 ms` para `44 ms` mesmo sob amostra 3,5x maior, mantendo `0` ocorrências de `exceededCpu`. Ainda assim, como rotas de escrita (`register`, `pagamento`, `documentos`) apresentam p95 de `27–39 ms` de CPU acima da média nominal de `10 ms` do plano Free, recomenda-se monitorar o consumo em homologação e avaliar **Workers Paid** para o ambiente de produção caso haja concorrência elevada sustentada.

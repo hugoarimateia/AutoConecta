@@ -63,10 +63,16 @@ jobs:
         run: |
           supabase functions deploy auth-hash --remote=${{ env.SUPABASE_PROJECT_REF_PROD }} --no-verify-jwt --use-api
 
-      - name: Deploy Cloudflare Worker Produção (API + Assets)
+      - name: Deploy Cloudflare Worker Produção (API + Assets) e registrar Version ID
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx wrangler deploy --env production
+        run: |
+          npx wrangler deploy --env production | tee /tmp/wrangler_prod_deploy.log
+          VERSION_ID=$(grep -Eo 'Current Version ID: [a-z0-9-]+' /tmp/wrangler_prod_deploy.log | awk '{print $4}' || true)
+          echo "### Deploy Produção Autorizado" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit SHA:** \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Worker:** \`autoconecta-prod\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Version ID:** \`${VERSION_ID:-nao-identificado}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verificação pós-deploy (Health Check HTTP 200 + DB connected + Smoke Tests)
         env:

@@ -1,4 +1,4 @@
-# Segurança da Informação e Limites de Runtime — AutoConecta V2.0
+# Segurança da Informação e Limites de Runtime — AutoConecta V3.5
 
 ---
 
@@ -9,44 +9,49 @@
    - Cookies `HttpOnly` e `SameSite=Lax`, com flag `Secure` ativada automaticamente em HTTPS, `staging` e `production`.
    - Nenhuma query ou endpoint expõe `senha_hash`.
    - Zero senhas demonstrativas no bundle público (`LoginPage.tsx` limpa) ou em arquivos versionados.
+   - Guarda explícita em [`backend/src/database/db-guard.ts`](../backend/src/database/db-guard.ts) bloqueia execução acidental de `db:init` / `db:seed` contra produção (`jwwvzhmxciiyvfzscgjo`) ou contra hosts remotos sem opt-in explícito (`ALLOW_REMOTE_STAGING_DB=true` + `APP_ENV=staging`).
 2. **Proteção CSRF e Origem:**
    - Double-submit cookie (`X-CSRF-Token` comparado via `crypto.timingSafeEqual`).
    - Validação dinâmica de cabeçalhos `Origin` e `Referer` contra allowlist (`CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`) e mesma origem HTTPS da requisição.
 3. **RBAC e Titularidade (RN05):**
    - Verificação obrigatória no servidor para `CANDIDATO`, `INSTRUTOR` e `ADMIN`, validando vínculo do registro em agendamentos, registros de aula, mensagens, documentos privados, pagamentos e denúncias.
-4. **Rate Limiting Distribuído e Limitação Observada no Plano Free:**
-   - Rotas `POST /api/auth/login` e `POST /api/auth/register` são verificadas diretamente na borda do Worker (`backend/src/worker.ts`) via binding `AUTH_RATE_LIMITER` da Cloudflare (`20 req/60s` em dev/staging, `15 req/60s` em produção) antes mesmo de acionar o Express, além do middleware em `ratelimit.middleware.ts` para Node local/CI.
-   - **Achado empírico em homologação:** O binding `ratelimits` da Cloudflare usa contadores locais eventualmente consistentes por servidor de borda (PoP). Em rajada controlada de 50 requisições, todas retornaram `401` sem disparo imediato de `429` no teste automatizado (`SEC-RATELIMIT`). Antes da entrada em produção sob domínio customizado, recomenda-se configurar **Cloudflare WAF Rate Limiting Rule** como camada adicional na borda DNS.
+4. **Rate Limiting Distribuído em Duas Camadas (`AUTH_RATE_LIMITER` + `AuthRateLimiterDO` SQLite):**
+   - **Problema diagnosticado na V3.4 (`SEC-RATELIMIT`):** o binding `ratelimits` (`AUTH_RATE_LIMITER`) mantém contadores locais eventualmente consistentes por máquina de borda, permitindo rajadas distribuídas sem resposta `429` garantida.
+   - **Solução implementada na V3.5:**
+     - **Camada 1 (Borda rápida):** `env.AUTH_RATE_LIMITER` permanece ativo antes do Express para absorver picos óbvios em edge.
+     - **Camada 2 (Autoritativa e fortemente consistente):** [`AuthRateLimiterDO`](../backend/src/durable-objects/auth-rate-limiter.do.ts) com **SQLite embarcado (`new_sqlite_classes`, compatível com plano Workers Free)** avalia atomicamente as janelas em [`backend/src/worker.ts`](../backend/src/worker.ts) **antes** do `httpServerHandler`, do PostgreSQL e da Edge Function `auth-hash`.
+     - **Origem confiável do IP:** no runtime Workers utiliza **exclusivamente `cf-connecting-ip`** (ignorando `X-Forwarded-For` forjado pelo cliente).
+     - **Chaves com privacidade + anti-DoS de terceiros:** gera hashes SHA-256 tanto de `ip` (`15 req/60s` em `login`, `10 req/60s` em `register`) quanto de `ip|normalizedEmail` (`8 req/60s` em `login`, `5 req/60s` em `register`). Alterar o e-mail no corpo esbarra no teto do IP; atacar um e-mail pelo IP A não bloqueia o usuário legítimo no IP B.
+     - **Fail-closed e `Retry-After`:** respostas `429` retornam cabeçalho `Retry-After` preciso, `X-RateLimit-Remaining: 0` e `Cache-Control: private, no-store`. Se `AUTH_RATE_LIMITER_DO` estiver indisponível ou falhar em `staging`/`production`, o Worker responde HTTP `503` (`RATE_LIMITER_UNAVAILABLE`) sem fallback inseguro para `auth-hash`/bcrypt.
+     - **Limpeza automática:** registros expirados são removidos a cada verificação e via `alarm()` do Durable Object, impedindo crescimento ilimitado.
+   - **Proteção da Edge Function `auth-hash`:** exige `X-Internal-Auth` validado por `timingSafeEqual`, `Content-Type: application/json`, limite `1024` bytes e regex de custo `bcrypt` fixo em `10` rounds. O `Map` em memória de `auth-hash` é documentado estritamente como **defesa em profundidade por isolate** — a proteção distribuída real reside em `AuthRateLimiterDO` + autenticação interna.
 5. **Upload e Storage Privado de Documentos:**
    - Upload em memória com `busboy` (`5 MB` máx.), validação combinada de **extensão + MIME + magic bytes** (`%PDF`, PNG, JPEG, texto sem bytes nulos).
-   - Armazenamento exclusivamente privado no bucket `instructor-documents` do Supabase Storage (chaves relativas; zero escrita em disco no Workers). Testado em homologação com bloqueio a acesso público (`400 NoSuchBucket`) e bloqueio `403` para candidato tentando baixar documento de instrutor (`TA08.1`).
+   - Armazenamento exclusivamente privado no bucket `instructor-documents` do Supabase Storage (chaves relativas; zero escrita em disco no Workers). Testado em homologação com bloqueio a acesso público (`400 NoSuchBucket`), bloqueio `403` para candidato tentando baixar documento de instrutor (`TA08.1`) e upload real via navegador no Playwright E2E.
    - Download autenticado pelo backend enviando `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` e `Cache-Control: private, no-store`.
-   - Limpeza automática de objetos órfãos caso a inserção no banco falhe após o upload.
 6. **Cache Control e Varredura de Bundle:**
    - Respostas `/api/*` emitem `Cache-Control: private, no-store, no-cache, must-revalidate`.
    - `frontend/public/_headers` impede cache longo de `/index.html` e aplica cache imutável somente em `/assets/*` (com hash Vite).
-   - Varredura pós-build confirmou `0` ocorrências de `sb_secret_`, `service_role`, `JWT_SECRET`, `AUTH_HASH_INTERNAL_SECRET` ou senhas demonstrativas em `frontend/dist/assets/*.js`.
+   - Playwright E2E e varredura estática confirmam `0` ocorrências de `sb_secret_`, `service_role`, `JWT_SECRET`, `AUTH_HASH_INTERNAL_SECRET` ou `AutoConecta@123` no bundle entregue ao navegador.
 7. **Banco de Dados, TLS Hyperdrive e Supabase Data API:**
    - Consultas 100% parametrizadas via driver `pg` (`$1..$n`) com role dedicada `autoconecta_app` (`LOGIN`, sem `BYPASSRLS`, `DELETE` restrito e `auditoria` append-only).
-   - Conexão Hyperdrive configurada com cache desabilitado (`--caching-disabled`) e `--sslmode require` (pois `verify-full` exige `--ca-certificate-id` pré-enviado via procedimento documentado em [`docs/DEPLOY.md`](./DEPLOY.md)).
-   - Todas as 14 tabelas possuem **Row Level Security (RLS)** habilitado com acesso revogado para `anon` e `authenticated`, protegendo contra exposição pela Data API pública do Supabase.
-   - **Telemetria real de CPU em homologação (`76` invocações via `wrangler tail`):** `0` erros `exceededCpu`; `/api/auth/login` consumiu `3–5 ms` de CPU usando a Edge Function `auth-hash`, mantendo margem confortável abaixo do teto de `10 ms` do plano Workers Free.
+   - Todas as 14 tabelas possuem **Row Level Security (RLS)** habilitado com acesso revogado para `anon` e `authenticated`.
+   - **Estado honesto do TLS no Hyperdrive:** `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) opera com `--caching-disabled` e `--sslmode require`. O upgrade para `--sslmode verify-full` exige o arquivo oficial `prod-ca-2021.crt` obtido no painel autenticado do Supabase (**Database → Settings → SSL Configuration → Download certificate**) e enviado via `npx wrangler cert upload certificate-authority`, seguido de `npx wrangler hyperdrive update` com `--ca-certificate-id`. **Não declaramos `sslmode=require` equivalente a `verify-full`** — enquanto `prod-ca-2021.crt` não for carregado pelo proprietário, permanece proteção criptográfica de canal (`require`) sem validação de hostname CA customizado.
 
 ---
 
-## 2. Achado Crítico de CPU no Workers Free e Opções de Autenticação (Fase 05)
+## 2. Consumo de CPU no Workers Free e Opções de Autenticação (Fase 05)
 
-Durante a prova de conceito real no `workerd` (`docs/POC_CLOUDFLARE_WORKERS.md`), `bcryptjs` com `10 rounds` executou com sucesso funcional, mas registrou:
+Durante a prova de conceito real no `workerd`, `bcryptjs` (`10 rounds`) consumiu `134–463 ms` de CPU — acima do limite nominal de `10 ms` do Workers Free. A **Alternativa A** delega `bcrypt` para `supabase/functions/auth-hash`.
 
-- **1ª chamada (JIT frio):** `hash = 463 ms`, `verify = 154 ms`
-- **Chamadas seguintes:** `hash = 137–172 ms`, `verify = 134–138 ms`
+Na V3.5, com a amostra ampliada para **`321` eventos reais em staging** (`271` HTTP + `50` `AuthRateLimiterDO`):
 
-Como o plano **Cloudflare Workers Free** impõe limite de **10 ms de tempo de CPU por requisição**, manter `bcryptjs` diretamente no Worker em plano gratuito causará falha de CPU em `login`/`register` remotos (sem reduzir rounds nem enfraquecer segurança!).
-
-### Opções Documentadas para Decisão do Proprietário
+- **`AuthRateLimiterDO`:** `0–4 ms` CPU (`p50 = 0 ms`, `p95 = 1 ms`).
+- **Worker HTTP global:** `0` `exceededCpu` e `0` exceções; `cpuTime` `min = 0 ms`, **`p50 = 7 ms`**, média `9.0 ms`, **`p95 = 27 ms`**, **`max = 44 ms`** (abaixo do pico de `50 ms` da V3.4 após reuso transacional de `ctx.pgClient` e cache de `cors`).
+- **Atenção para produção:** embora o plano Free tenha tolerado os bursts pontuais de `27–44 ms` em `POST /api/auth/register` e `POST /api/agendamentos/:id/pagamento` sem nenhum `exceededCpu`, recomenda-se avaliar **Workers Paid ($5/mês)** ao promover `autoconecta-prod` para garantir margem confortável sob concorrência simultânea.
 
 | Opção | Como Funciona | Impacto na Arquitetura |
 | :--- | :--- | :--- |
-| **Alternativa A (Ativa em staging `tuxqikpnzzpcnxkpupru`)** | Configurada via `AUTH_HASH_FUNCTION_URL` e `AUTH_HASH_INTERNAL_SECRET` apontando para a Edge Function `supabase/functions/auth-hash` (validação `X-Internal-Auth` com `timingSafeEqual`, `Content-Type: application/json` estrito, limite `1024` bytes e regex exclusiva para cost `10`, sem fallback local em Workers/staging/prod). Medição real remota em staging: hash `175 ms`, verify `187 ms`, 5x concorrência `477–488 ms`, bloqueios `401/415/413/400` validados. | Preserva 100% dos hashes `bcrypt` existentes, IDs internos, JWT `HttpOnly` e cookies na Cloudflare sem custo adicional. |
-| **Alternativa B** | Migrar autenticação para **Supabase Auth**, mapeando `usuarios.auth_user_id` para `auth.users.id`. | Exige fluxo de redefinição/sincronização de usuários caso hashes não sejam importados diretamente e adaptação dos cookies/sessão. |
-| **Plano Pago Cloudflare** | Utilizar **Cloudflare Workers Paid** ($5/mês, 30s+ CPU por invocação). | Mantém `bcryptjs` diretamente no Worker sem Edge Function adicional. |
+| **Alternativa A (Ativa em staging `tuxqikpnzzpcnxkpupru`)** | `AUTH_HASH_FUNCTION_URL` + `AUTH_HASH_INTERNAL_SECRET` chamam `supabase/functions/auth-hash` (`X-Internal-Auth` com `timingSafeEqual`, sem fallback local). | Preserva 100% dos hashes `bcrypt`, IDs internos, JWT `HttpOnly` e cookies na Cloudflare sem custo adicional. |
+| **Alternativa B** | Migrar autenticação para **Supabase Auth** (`usuarios.auth_user_id` ↔ `auth.users.id`). | Exige sincronização/redefinição de usuários e adaptação da gestão de sessão. |
+| **Plano Pago Cloudflare** | **Cloudflare Workers Paid** ($5/mês, até 30s de CPU por requisição HTTP). | Elimina risco de teto de CPU tanto para `pg`/Express quanto para hashing direto se desejado. |

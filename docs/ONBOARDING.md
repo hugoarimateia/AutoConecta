@@ -1,6 +1,8 @@
 # Guia de Onboarding e Colaboração (4+ Desenvolvedores)
 
-Este documento padroniza a configuração local e o fluxo diário de colaboração da equipe AutoConecta (UEPB) em **Windows, Linux e macOS**.
+Este documento padroniza a configuração local e o fluxo diário de colaboração da equipe **AutoConecta (UEPB)** em **Windows, Linux e macOS**.
+
+> **Atenção importante sobre branches:** As alterações da arquitetura cloud V2.0/V3.5 estão na branch `chore/cloud-integration` e dependem do merge do Pull Request `chore/cloud-integration → develop` para chegarem oficialmente em `develop` (`49d56af` atualmente). Os novos desenvolvedores devem iniciar o clone após o merge desse PR em `develop` (ou fazer checkout em `chore/cloud-integration` caso precisem validar antes do merge).
 
 ---
 
@@ -8,117 +10,124 @@ Este documento padroniza a configuração local e o fluxo diário de colaboraç�
 
 | Ferramenta | Versão Mínima / Padrão | Finalidade |
 | :--- | :--- | :--- |
-| **Node.js** | `>= 20.0.0` (LTS recomendado: v24 via `.nvmrc`) | Execução de scripts, backend Node e build Vite |
-| **npm** | `>= 10.0.0` | Instalação reproduzível com `npm ci` (`npm run install:all`) |
+| **Node.js** | **24 LTS** (definido em `.nvmrc`; mínimo `>= 20.0.0`) | Execução de scripts, backend Node e build Vite |
+| **npm** | `>= 10.0.0` | Instalação reproduzível via `npm ci` (`npm run install:all`) |
 | **Git** | Atualizado | Controle de versão e fluxo GitFlow |
-| **Docker** | Atualizado | Subir Supabase local isolado por desenvolvedor |
-| **Supabase CLI** | Atualizado | `supabase start`, `supabase db reset`, migrations e Edge Functions |
-| **Wrangler** | `4.173.1` (instalado localmente em `devDependencies`) | Executar e validar o Worker full-stack (`npm run dev:worker`) |
-
-> **Observação:** XAMPP e `iniciar.bat` pertencem ao procedimento **legado (V1.0)** e **não** são necessários para o desenvolvimento em nuvem V2.0.
+| **Docker** *(recomendado)* | Docker Desktop / Docker Engine | Subir stack local isolada (`npx supabase start`) |
+| **Supabase CLI** | Executável via `npx supabase` | Banco local isolado e gestão de migrations em `supabase/migrations/` |
+| **Wrangler** | `4.173.1` (já incluído em `devDependencies`) | Emulação local de Worker + Durable Objects (`npm run dev:worker`) |
 
 ---
 
-## 2. Primeiro Setup em Máquina Nova
+## 2. Setup Inicial Rápido (Windows, Linux e macOS)
+
+### Opção Automatizada (Recomendada)
 
 ```bash
-# 1. Clonar o repositório oficial (cada dev com sua própria conta GitHub)
+# 1. Clonar o repositório oficial com sua conta individual do GitHub
 git clone https://github.com/hugoarimateia/AutoConecta.git
 cd AutoConecta
 
-# 2. Garantir checkout a partir da branch de integração/homologação
+# 2. Mudar para a branch de homologação (após o merge do PR V3.5)
 git checkout develop
 
-# 2. Configurar sua identidade Git individual (nunca compartilhar contas)
+# 3. Configurar identidade Git individual
 git config user.name "Seu Nome Completo"
 git config user.email "seu.email@exemplo.com"
 
-# 3. Selecionar versão Node do .nvmrc (se usar nvm / fnm)
-nvm use
+# 4. Executar o assistente multiplataforma de setup local
+# (verifica Node/npm/Git/Docker, gera .env com JWT_SECRET aleatório se não existir e roda npm run install:all)
+npm run setup:local
+```
 
-# 4. Instalar dependências reproduzíveis nos três pacotes
-npm run install:all
+> **Windows (PowerShell / NVM):** caso use `nvm-windows`, rode `nvm install 24 && nvm use 24`. No Linux/macOS com `nvm` ou `fnm`, rode `nvm use`.
 
-# 5. Criar arquivos locais de configuração (NUNCA versionados)
-cp .env.example .env
-cp .dev.vars.example .dev.vars
-# Em PowerShell (Windows):
-# Copy-Item .env.example .env; Copy-Item .dev.vars.example .dev.vars
+### Configuração do Banco Local Isolado
 
-# 6. Verificar ferramentas instaladas
-npm run env:check
+**Cenário A — Com Docker instalado (equivalência máxima com Supabase):**
 
-# 7. Subir Supabase local isolado (via Docker)
+```bash
 npm run supabase:start
+# Copie a DB URL e Service Key locais exibidas por `supabase status` para o seu .env
+npm run db:migrate
+```
 
-# 8. Ajustar DATABASE_URL / SUPABASE_URL / SUPABASE_SECRET_KEY / JWT_SECRET e DEMO_SEED_PASSWORD no .env e .dev.vars
-# 9. Aplicar migrations e seed demonstrativo local
+**Cenário B — Com PostgreSQL 17 instalado localmente (sem Docker):**
+
+1. Crie um banco local (ex.: `autoconecta_local`) e o schema `storage` / roles auxiliares conforme descrito no `.github/workflows/ci.yml`.
+2. Ajuste `DATABASE_URL` no `.env` apontando para `127.0.0.1:5432`.
+3. Rode as migrations e o seed fictício local definindo uma senha temporária:
+
+**Linux / macOS:**
+```bash
+export DEMO_SEED_PASSWORD="MinhaSenhaLocal!2026"
 npm run db:migrate
 npm run db:seed
 ```
 
----
-
-## 3. Estrutura de Branches (GitFlow Simplificado)
-
-```mermaid
-gitGraph
-   commit id: "baseline"
-   branch develop
-   checkout develop
-   branch feature/agendamentos
-   checkout feature/agendamentos
-   commit id: "feat: filtro horario"
-   checkout develop
-   merge feature/agendamentos tag: "CI OK + PR aprovado -> Deploy Staging"
-   checkout main
-   merge develop tag: "Release Manual -> Deploy Prod"
+**Windows (PowerShell):**
+```powershell
+$env:DEMO_SEED_PASSWORD = "MinhaSenhaLocal!2026"
+npm run db:migrate
+npm run db:seed
 ```
 
-- **`main`**: Produção oficial. Recebe código somente via Pull Request aprovado a partir de `develop` (ou `hotfix/*`), com deploy manual autorizado após verificação de backup.
-- **`develop`**: Homologação integrada (`autoconecta-staging`). Toda integração de funcionalidades entra aqui primeiro via Pull Request e CI verde.
-- **`feature/*`**: Novas funcionalidades (ex.: `feature/interface`, `feature/agendamentos`, `feature/database`, `feature/testes`).
-- **`fix/*`**: Correções de bugs antes da produção.
-- **`hotfix/*`**: Correções emergenciais a partir de `main` (devem ser mescladas de volta em `main` e `develop`).
-- **`chore/*`**: Infraestrutura, dependências e CI/CD (ex.: `chore/cloud-integration`).
+> **Proteção embutida contra acidentes (`db-guard.ts`):** `npm run db:init` / `db:migrate` e `npm run db:seed` bloqueiam automaticamente qualquer tentativa de execução contra o banco de produção (`jwwvzhmxciiyvfzscgjo`) ou contra hosts remotos que não sejam locais (`127.0.0.1`/`localhost`).
 
 ---
 
-## 4. Procedimento Diário de Trabalho
+## 3. Executando e Testando Localmente
 
-1. Atualizar `develop` local:
+- **Modo desenvolvimento rápido (API Node + Vite HMR):**
+  ```bash
+  npm run dev
+  ```
+- **Validação obrigatória antes de abrir Pull Request:**
+  ```bash
+  npm run typecheck
+  npm run build
+  npm run test:ratelimit
+  npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+  ```
+- **Suíte completa da API e Playwright E2E headless:**
+  ```bash
+  # Instalar navegador do Playwright (apenas na primeira vez)
+  npx playwright install chromium
+
+  # Com o backend e o frontend em execução e DEMO_SEED_PASSWORD definida:
+  E2E_BASE_URL=http://localhost:5173 npm run test:e2e
+  API_BASE_URL=http://127.0.0.1:3001/api npm test
+  ```
+
+---
+
+## 4. Fluxo Colaborativo (GitFlow Simplificado)
+
+| Branch | Finalidade | Quem faz merge |
+| :--- | :--- | :--- |
+| **`main`** | Produção oficial | Somente via PR aprovado de `develop` ou `hotfix/*` |
+| **`develop`** | Homologação integrada (`autoconecta-staging`) | PR aprovado a partir de `feature/*`, `fix/*`, `chore/*` |
+| **`feature/*`** | Novas funcionalidades | Cada dev na sua branch |
+| **`fix/*`** | Correções de defeitos | Cada dev na sua branch |
+| **`hotfix/*`** | Correções emergenciais em `main` | Deve ser sincronizada de volta para `develop` |
+
+### Rotina Diária e Atualização de Máquinas
+
+1. Antes de começar uma tarefa, sincronize `develop`:
    ```bash
    git checkout develop
    git pull origin develop
+   npm run install:all
    ```
-2. Criar branch da tarefa:
+2. Crie sua branch:
    ```bash
-   git checkout -b feature/nome-da-tarefa
+   git checkout -b feature/minha-entrega
    ```
-3. Desenvolver e testar localmente contra o **seu** Supabase local (nunca contra produção):
-   - Modo HMR rápido (API Node + Vite): `npm run dev`
-   - Modo runtime Cloudflare Workers full-stack: `npm run build && npm run dev:worker`
-4. Rodar validações locais obrigatórias antes do commit:
-   ```bash
-   npm run typecheck
-   npm run build
-   npm run deploy:dry-run
-   ```
-5. Commitar seguindo Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
-6. Enviar branch e abrir Pull Request para `develop` (nunca direto em `main`):
-   ```bash
-   git push -u origin feature/nome-da-tarefa
-   ```
-7. Aguardar aprovação do CI (`.github/workflows/ci.yml` com PostgreSQL 17 isolado) e revisão de código (`CODEOWNERS`).
-8. Após o merge aprovado em `develop`, o workflow `.github/workflows/deploy-staging.yml` (quando habilitado no repositório) aplica migrations pendentes em `tuxqikpnzzpcnxkpupru`, publica `auth-hash` e atualiza `https://autoconecta-staging.hugo-arimateia.workers.dev`.
-9. **Credenciais:** Desenvolvedores não precisam nem devem possuir credenciais administrativas de produção (`jwwvzhmxciiyvfzscgjo`). Todo desenvolvimento diário roda contra o ambiente local de cada máquina.
-
----
-
-## 5. Regras Críticas para 4+ Desenvolvedores
-
-1. **Banco isolado por máquina:** Cada desenvolvedor usa seu próprio `supabase start` local. Desenvolvedores individuais **não** possuem acesso para resetar staging ou produção.
-2. **Migrations append-only:** Depois que uma migration em `supabase/migrations/` for mesclada em `develop`, **nunca edite** o arquivo antigo. Crie sempre uma nova migration incremental (`YYYYMMDDHHMMSS_descricao.sql`).
-3. **Conflitos e sincronização:** Se outro PR adicionou migration ou alterou rotas, faça `git fetch origin && git rebase origin/develop` (ou `git merge origin/develop`), execute `npm run supabase:reset` localmente e reteste antes de pedir merge.
-4. **Zero segredos versionados:** Nunca coloque senhas, tokens, chaves `service_role`, dumps `.sql` ou conteúdo de `.env` / `.dev.vars` em commits.
-5. **Recuperação do ambiente local:** Caso o banco local fique inconsistente, execute `npm run supabase:reset` e em seguida `npm run db:seed`.
+3. **Nunca** commite `.env`, `.dev.vars`, dumps SQL ou arquivos em `backend/storage/uploads/` / `playwright-report/` / `test-results/`.
+4. **Coordenação de migrations SQL:**
+   - Migrations novas ficam em `supabase/migrations/` com timestamp único (`AAAAMMDDHHMMSS_descricao.sql`).
+   - Se outro colega adicionou uma migration em `develop` enquanto sua branch estava aberta, faça `git fetch origin && git rebase origin/develop`, ajuste o timestamp da sua migration se houver colisão e teste no banco local antes do PR.
+5. **Resolução de conflitos:**
+   - Em `package-lock.json`, prefira regenerar com `npm install` após aceitar `develop` em vez de editar manualmente milhares de linhas.
+   - Nunca force push (`git push --force`) em branches compartilhadas (`develop` ou `main`).
+6. **Credenciais:** Nenhum desenvolvedor da equipe precisa de tokens administrativos da Cloudflare (`CLOUDFLARE_API_TOKEN`) ou senhas de banco de staging/produção para programar, testar ou abrir Pull Requests. Toda a validação colaborativa roda no ambiente local + GitHub Actions CI.

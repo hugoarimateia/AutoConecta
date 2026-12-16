@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Typecheck, Build, Postgres Integration e Workers Dry-Run
+    name: Typecheck, Build, Postgres Integration, Playwright E2E e Workers Dry-Run
     runs-on: ubuntu-latest
 
     services:
@@ -38,7 +38,7 @@ jobs:
       NODE_ENV: test
       DATABASE_URL: postgresql://autoconecta_ci:ci_ephemeral_pg_password@127.0.0.1:5432/autoconecta_test
       PORT: '3001'
-      FRONTEND_URL: http://localhost:5173
+      FRONTEND_URL: http://127.0.0.1:4173
       JWT_SECRET: ci_ephemeral_jwt_secret_key_for_isolated_tests_only_64chars
       DEMO_MODE: 'true'
       STORAGE_DRIVER: local
@@ -61,7 +61,7 @@ jobs:
 
       - name: Varredura básica de segredos e senha hardcoded no bundle/código
         run: |
-          if grep -rnE "AutoConecta[@]123|PRIVATE KEY-----|sbp_[A-Za-z0-9]{20,}" backend/src frontend/src scripts supabase/migrations .github/workflows; then
+          if grep -rnE "AutoConecta[@]123|PRIVATE KEY-----|sbp_[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{12,}" backend/src frontend/src scripts supabase/migrations .github/workflows; then
             echo "Segredo ou credencial literal detectada no código!"
             exit 1
           fi
@@ -76,7 +76,10 @@ jobs:
       - name: Build completo (backend + frontend)
         run: npm run build
 
-      - name: Preparar roles e schema storage compatíveis com Supabase no Postgres CI
+      - name: Testes determinísticos de Rate Limiting
+        run: npm run test:ratelimit
+
+      - name: Preparar roles e schema storage simulados no Postgres 17 CI (apenas para SQL/DDL)
         run: |
           NODE_PATH=./backend/node_modules node -e "
             const { Client } = require('pg');
@@ -131,16 +134,30 @@ jobs:
           "
           npm run db:seed
 
-      - name: Validar conexão API + executar suíte de testes de aceitação e concorrência
+      - name: Instalar Chromium próprio do Playwright (CI)
+        run: npx playwright install --with-deps chromium
+
+      - name: Executar Playwright E2E Headless e Suíte Completa API/Concorrência/Segurança
         run: |
           node backend/dist/server.js &
           API_PID=$!
-          trap "kill $API_PID || true" EXIT
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 4173 &
+          WEB_PID=$!
+          trap "kill $API_PID $WEB_PID || true" EXIT
+
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3001/api/health; then break; fi
             sleep 1
           done
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/login > /dev/null; then break; fi
+            sleep 1
+          done
+
+          E2E_BASE_URL=http://127.0.0.1:4173 npm run test:e2e
           API_BASE_URL=http://127.0.0.1:3001/api npm test
 
-      - name: Validar bundle Cloudflare Workers (dry-run sem aviso)
-        run: npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+      - name: Validar bundles Cloudflare Workers (desenvolvimento e staging dry-run)
+        run: |
+          npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+          npx wrangler deploy --env staging --dry-run --outdir .wrangler/dry-run-staging
