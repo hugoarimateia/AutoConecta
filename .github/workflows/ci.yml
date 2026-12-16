@@ -15,12 +15,12 @@ concurrency:
 
 jobs:
   validate:
-    name: Typecheck, Build, Postgres Integration e Workers Dry-Run
+    name: Typecheck, Build, Postgres Integration, Playwright E2E e Workers Dry-Run
     runs-on: ubuntu-latest
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: autoconecta_ci
           POSTGRES_PASSWORD: ci_ephemeral_pg_password
@@ -38,7 +38,7 @@ jobs:
       NODE_ENV: test
       DATABASE_URL: postgresql://autoconecta_ci:ci_ephemeral_pg_password@127.0.0.1:5432/autoconecta_test
       PORT: '3001'
-      FRONTEND_URL: http://localhost:5173
+      FRONTEND_URL: http://127.0.0.1:4173
       JWT_SECRET: ci_ephemeral_jwt_secret_key_for_isolated_tests_only_64chars
       DEMO_MODE: 'true'
       STORAGE_DRIVER: local
@@ -61,7 +61,7 @@ jobs:
 
       - name: Varredura básica de segredos e senha hardcoded no bundle/código
         run: |
-          if grep -rnE "AutoConecta[@]123|PRIVATE KEY-----|sbp_[A-Za-z0-9]{20,}" backend/src frontend/src scripts supabase/migrations .github/workflows; then
+          if grep -rnE "AutoConecta[@]123|BEGIN[ ]+(RSA |EC |OPENSSH )?PRIVATE[ ]KEY|sbp_[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{12,}" backend/src frontend/src scripts supabase/migrations .github/workflows; then
             echo "Segredo ou credencial literal detectada no código!"
             exit 1
           fi
@@ -76,7 +76,10 @@ jobs:
       - name: Build completo (backend + frontend)
         run: npm run build
 
-      - name: Preparar roles e schema storage compatíveis com Supabase no Postgres CI
+      - name: Testes determinísticos de Rate Limiting
+        run: npm run test:ratelimit
+
+      - name: Preparar roles e schema storage simulados no Postgres 17 CI (apenas para SQL/DDL)
         run: |
           NODE_PATH=./backend/node_modules node -e "
             const { Client } = require('pg');
@@ -105,8 +108,12 @@ jobs:
 
       - name: Aplicar migrations PostgreSQL, validar privilégios e executar seed isolado
         run: |
-          export DEMO_SEED_PASSWORD="CiSeed!$(date +%s)_Temp"
-          echo "DEMO_SEED_PASSWORD=${DEMO_SEED_PASSWORD}" >> $GITHUB_ENV
+          export DEMO_ADMIN_PASSWORD="CiAdm!$(date +%s)_Temp"
+          export DEMO_CANDIDATE_PASSWORD="CiCand!$(date +%s)_Temp"
+          export DEMO_INSTRUCTOR_PASSWORD="CiInst!$(date +%s)_Temp"
+          echo "DEMO_ADMIN_PASSWORD=${DEMO_ADMIN_PASSWORD}" >> $GITHUB_ENV
+          echo "DEMO_CANDIDATE_PASSWORD=${DEMO_CANDIDATE_PASSWORD}" >> $GITHUB_ENV
+          echo "DEMO_INSTRUCTOR_PASSWORD=${DEMO_INSTRUCTOR_PASSWORD}" >> $GITHUB_ENV
           npm run db:migrate
           NODE_PATH=./backend/node_modules node -e "
             const { Client } = require('pg');
@@ -131,16 +138,51 @@ jobs:
           "
           npm run db:seed
 
-      - name: Validar conexão API + executar suíte de testes de aceitação e concorrência
+      - name: Instalar Chromium próprio do Playwright (CI)
+        run: npx playwright install --with-deps chromium
+
+      - name: Executar Playwright E2E, Verificação das 10 Contas e Suíte API/Concorrência
         run: |
-          node backend/dist/server.js &
-          API_PID=$!
-          trap "kill $API_PID || true" EXIT
+          API_PID=""
+          WEB_PID=""
+          cleanup() {
+            [ -n "$API_PID" ] && kill "$API_PID" 2>/dev/null || true
+            [ -n "$WEB_PID" ] && kill "$WEB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          start_api() {
+            node backend/dist/server.js &
+            API_PID=$!
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:3001/api/health > /dev/null; then return 0; fi
+              sleep 1
+            done
+            echo "API não respondeu dentro do timeout"
+            exit 1
+          }
+
+          restart_api() {
+            [ -n "$API_PID" ] && kill "$API_PID" 2>/dev/null || true
+            wait "$API_PID" 2>/dev/null || true
+            start_api
+          }
+
+          start_api
+          npx --prefix frontend vite preview --host 127.0.0.1 --port 4173 &
+          WEB_PID=$!
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:3001/api/health; then break; fi
+            if curl -fsS http://127.0.0.1:4173/login > /dev/null; then break; fi
             sleep 1
           done
+
+          E2E_BASE_URL=http://127.0.0.1:4173 npm run test:e2e
+          restart_api
+          API_BASE_URL=http://127.0.0.1:3001/api npm run verify:demo-accounts
+          restart_api
           API_BASE_URL=http://127.0.0.1:3001/api npm test
 
-      - name: Validar bundle Cloudflare Workers (dry-run sem aviso)
-        run: npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+      - name: Validar bundles Cloudflare Workers (desenvolvimento e staging dry-run)
+        run: |
+          npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+          npx wrangler deploy --env staging --dry-run --outdir .wrangler/dry-run-staging

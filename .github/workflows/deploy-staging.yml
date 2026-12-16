@@ -17,66 +17,104 @@ jobs:
     name: Build, Migrations Supabase Staging e Deploy Worker Staging
     runs-on: ubuntu-latest
     environment: staging
-    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
 
     env:
       CLOUDFLARE_ACCOUNT_ID: '487c35a4b62c1de6169557f2e06528e9'
       SUPABASE_PROJECT_REF_STAGING: 'tuxqikpnzzpcnxkpupru'
 
     steps:
+      - name: Verificar gate de execução em staging (avaliado dentro do Environment)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ vars.STAGING_DEPLOY_ENABLED }}" = "true" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Deploy automático em staging está desativado (defina STAGING_DEPLOY_ENABLED=true ou execute workflow_dispatch)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Checkout
+        if: steps.gate.outputs.should_deploy == 'true'
         uses: actions/checkout@v4
 
       - name: Configurar Node.js (.nvmrc)
+        if: steps.gate.outputs.should_deploy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
 
       - name: Instalar dependências
+        if: steps.gate.outputs.should_deploy == 'true'
         run: npm run install:all
 
       - name: Typecheck e Build
+        if: steps.gate.outputs.should_deploy == 'true'
         run: |
           npm run typecheck
           npm run build
 
       - name: Instalar Supabase CLI
+        if: steps.gate.outputs.should_deploy == 'true'
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
       - name: Validar dry-run e aplicar migrations no Supabase Staging
+        if: steps.gate.outputs.should_deploy == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD_STAGING }}
         run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "Secrets SUPABASE_ACCESS_TOKEN e SUPABASE_DB_PASSWORD_STAGING obrigatórios no Environment staging."
+            exit 1
+          fi
           supabase link --project-ref "${{ env.SUPABASE_PROJECT_REF_STAGING }}"
           supabase db push --remote --dry-run
           supabase db push --remote
 
       - name: Deploy Edge Function auth-hash (Staging)
+        if: steps.gate.outputs.should_deploy == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy auth-hash --remote=${{ env.SUPABASE_PROJECT_REF_STAGING }} --no-verify-jwt --use-api
+          supabase functions deploy auth-hash --remote="${{ env.SUPABASE_PROJECT_REF_STAGING }}" --no-verify-jwt --use-api
 
-      - name: Deploy Cloudflare Worker Staging (API + Assets)
+      - name: Deploy Cloudflare Worker Staging (API + Assets) e registrar Version ID
+        if: steps.gate.outputs.should_deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx wrangler deploy --env staging
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Secret CLOUDFLARE_API_TOKEN obrigatório no Environment staging."
+            exit 1
+          fi
+          npx wrangler deploy --env staging | tee /tmp/wrangler_deploy.log
+          VERSION_ID=$(grep -Eo 'Current Version ID: [a-z0-9-]+' /tmp/wrangler_deploy.log | awk '{print $4}' || true)
+          echo "### Deploy Staging Concluído" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit SHA:** \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Worker:** \`autoconecta-staging\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Version ID:** \`${VERSION_ID:-nao-identificado}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Health Check (HTTP 200 + DB connected) e Smoke Tests não destrutivos
+        if: steps.gate.outputs.should_deploy == 'true'
         env:
           STAGING_URL: ${{ vars.STAGING_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           if [ -z "$STAGING_URL" ]; then
             echo "STAGING_BASE_URL não definida em GitHub Environment Variables; informe a URL workers.dev para smoke test."
             exit 1
           fi
-          HEALTH_BODY=$(curl -fsS "${STAGING_URL}/api/health")
+          CF_HEADERS=()
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            CF_HEADERS=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
+          fi
+          HEALTH_BODY=$(curl -fsS "${CF_HEADERS[@]}" "${STAGING_URL}/api/health")
           echo "$HEALTH_BODY" | grep -q '"database":"connected"'
-          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/candidato/buscar")
+          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${STAGING_URL}/candidato/buscar")
           [ "$STATUS_HTML" = "200" ]
-          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${STAGING_URL}/api/rota-inexistente-smoke")
+          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${STAGING_URL}/api/rota-inexistente-smoke")
           [ "$STATUS_404" = "404" ]
           echo "Deploy Staging concluído com sucesso para commit ${{ github.sha }}"

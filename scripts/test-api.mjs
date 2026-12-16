@@ -5,10 +5,15 @@
 
 const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3001/api';
 const DEMO_SEED_PASSWORD = process.env.DEMO_SEED_PASSWORD;
+const DEMO_ADMIN_PASSWORD = process.env.DEMO_ADMIN_PASSWORD || DEMO_SEED_PASSWORD;
+const DEMO_CANDIDATE_PASSWORD = process.env.DEMO_CANDIDATE_PASSWORD || DEMO_SEED_PASSWORD;
+const DEMO_INSTRUCTOR_PASSWORD = process.env.DEMO_INSTRUCTOR_PASSWORD || DEMO_SEED_PASSWORD;
+const CF_ACCESS_CLIENT_ID = process.env.CF_ACCESS_CLIENT_ID;
+const CF_ACCESS_CLIENT_SECRET = process.env.CF_ACCESS_CLIENT_SECRET;
 
-if (!DEMO_SEED_PASSWORD) {
+if (!DEMO_ADMIN_PASSWORD || !DEMO_CANDIDATE_PASSWORD || !DEMO_INSTRUCTOR_PASSWORD) {
   console.error(
-    '[TEST] Variável DEMO_SEED_PASSWORD ausente. Defina DEMO_SEED_PASSWORD (mesma senha usada no seed) antes de executar npm test.'
+    '[TEST] Variáveis DEMO_ADMIN_PASSWORD, DEMO_CANDIDATE_PASSWORD e DEMO_INSTRUCTOR_PASSWORD (ou DEMO_SEED_PASSWORD legado) ausentes.'
   );
   process.exit(1);
 }
@@ -50,6 +55,12 @@ class SessionClient {
   async req(method, path, body, opts = {}) {
     const headers = {
       Origin: BASE_URL.startsWith('http://127.0.0.1:3001') ? 'http://localhost:5173' : new URL(BASE_URL).origin,
+      ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
+        ? {
+            'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID,
+            'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET,
+          }
+        : {}),
       ...(opts.headers || {}),
     };
     const cookie = this.cookieHeader();
@@ -134,6 +145,7 @@ async function run() {
   let carlosInstrutorId = 0;
   let carlosVehicleId = 0;
   let pendenteInstrutorId = 0;
+  let recusadoInstrutorId = 0;
   let createdBookingId = 0;
   let createdPaymentId = 0;
   let createdComplaintId = 0;
@@ -217,45 +229,56 @@ async function run() {
 
     const rc = await cand.req('POST', '/auth/login', {
       email: 'candidato@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_CANDIDATE_PASSWORD,
     });
     assert(rc.status === 200 && rc.data.user.perfil === 'CANDIDATO', 'Login candidato falhou');
 
     const rc2 = await cand2.req('POST', '/auth/login', {
       email: 'candidato2@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_CANDIDATE_PASSWORD,
     });
     assert(rc2.status === 200, 'Login candidato2 falhou');
 
     const ri = await inst.req('POST', '/auth/login', {
       email: 'instrutor@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_INSTRUCTOR_PASSWORD,
     });
     assert(ri.status === 200 && ri.data.user.perfil === 'INSTRUTOR', 'Login instrutor falhou');
     carlosInstrutorId = ri.data.user.instrutor_id;
 
     const ri2 = await inst2.req('POST', '/auth/login', {
       email: 'instrutor2@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_INSTRUCTOR_PASSWORD,
     });
     assert(ri2.status === 200, 'Login instrutor2 falhou');
 
     const rp = await pendente.req('POST', '/auth/login', {
       email: 'pendente@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_INSTRUCTOR_PASSWORD,
     });
-    assert(rp.status === 200 && rp.data.user.status_validacao === 'PENDENTE', 'Login pendente falhou');
+    assert(
+      rp.status === 200 && ['PENDENTE', 'CORRECAO_SOLICITADA'].includes(rp.data.user.status_validacao),
+      'Login pendente falhou'
+    );
     pendenteInstrutorId = rp.data.user.instrutor_id;
+
+    const recusado = new SessionClient('recusado');
+    const rrec = await recusado.req('POST', '/auth/login', {
+      email: 'recusado@autoconecta.test',
+      senha: DEMO_INSTRUCTOR_PASSWORD,
+    });
+    assert(rrec.status === 200 && rrec.data.user.status_validacao === 'RECUSADO', 'Login recusado falhou');
+    recusadoInstrutorId = rrec.data.user.instrutor_id;
 
     const ra = await admin.req('POST', '/auth/login', {
       email: 'admin@autoconecta.test',
-      senha: DEMO_SEED_PASSWORD,
+      senha: DEMO_ADMIN_PASSWORD,
     });
     assert(ra.status === 200 && ra.data.user.perfil === 'ADMIN', 'Login admin falhou');
 
     const me = await cand.req('GET', '/auth/me');
     assert(me.status === 200 && me.data.user.email === 'candidato@autoconecta.test', '/auth/me falhou');
-    return 'CANDIDATO, INSTRUTOR, PENDENTE e ADMIN autenticados';
+    return 'CANDIDATO, INSTRUTOR, PENDENTE, RECUSADO e ADMIN autenticados';
   });
 
   await test('SEC-CSRF', 'Bloqueio CSRF em operação autenticada sem cabeçalho X-CSRF-Token', async () => {
@@ -293,7 +316,7 @@ async function run() {
     return `${r.data.instrutor.nome}, ${r.data.instrutor.veiculos.length} veículo(s)`;
   });
 
-  await test('RN01-BLOCK', 'Bloqueio de agendamento para instrutor pendente', async () => {
+  await test('RN01-BLOCK', 'Bloqueio de agendamento para instrutor pendente e recusado', async () => {
     const r = await cand.req('POST', '/agendamentos', {
       instrutor_id: pendenteInstrutorId,
       data_hora: `${testDate} 09:00:00`,
@@ -301,8 +324,17 @@ async function run() {
       tipo_servico: 'AULA_AVULSA',
       ponto_encontro: 'Centro de Patos - PB',
     });
-    assert(r.status === 409, `Esperado 409 RN01, obteve ${r.status}`);
-    return '409 RN01 bloqueado';
+    assert(r.status === 409, `Esperado 409 RN01 para PENDENTE, obteve ${r.status}`);
+
+    const rRec = await cand.req('POST', '/agendamentos', {
+      instrutor_id: recusadoInstrutorId,
+      data_hora: `${testDate} 10:00:00`,
+      duracao_minutos: 60,
+      tipo_servico: 'AULA_AVULSA',
+      ponto_encontro: 'Centro de João Pessoa - PB',
+    });
+    assert(rRec.status === 409, `Esperado 409 RN01 para RECUSADO, obteve ${rRec.status}`);
+    return '409 RN01 bloqueado (PENDENTE e RECUSADO)';
   });
 
   await test('TA04.1', 'Solicitação de agendamento válida com cálculo de preço no servidor', async () => {
@@ -637,24 +669,61 @@ async function run() {
     return `candidato=403, instrutor=403, auditoria=${rAdm.data.auditoria.length} eventos`;
   });
 
-  await test('SEC-RATELIMIT', 'Rate limiting em tentativas repetidas de login bloqueia com HTTP 429', async () => {
+  let observedRetryAfter = 60;
+  await test('SEC-RATELIMIT', 'Rate limiting em tentativas repetidas de login bloqueia com HTTP 429 e Retry-After', async () => {
     const rl = new SessionClient('ratelimit');
-    let hit429 = false;
-    for (let i = 0; i < 25; i += 1) {
-      const res = await rl.req(
-        'POST',
-        '/auth/login',
-        { email: 'naoexiste@autoconecta.test', senha: 'SenhaErradaQualquer' },
-        { headers: { 'X-Forwarded-For': `198.51.100.99` } }
+    let hit429Response = null;
+    for (let batch = 0; batch < 5 && !hit429Response; batch += 1) {
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          rl.req('POST', '/auth/login', {
+            email: 'naoexiste@autoconecta.test',
+            senha: 'SenhaErradaQualquer',
+          })
+        )
       );
-      if (res.status === 429) {
-        hit429 = true;
-        break;
-      }
+      hit429Response = responses.find((r) => r.status === 429) || null;
     }
-    assert(hit429, 'Esperado HTTP 429 após exceder limite de tentativas em /auth/login');
-    return '429 Too Many Requests acionado';
+    assert(hit429Response, 'Esperado HTTP 429 após exceder limite de tentativas em /auth/login');
+    const retryAfterRaw = hit429Response.headers.get('retry-after');
+    const retryAfterNum = Number(retryAfterRaw);
+    assert(
+      Number.isFinite(retryAfterNum) && retryAfterNum >= 1,
+      `Header Retry-After ausente ou inválido na resposta 429 (recebido: ${retryAfterRaw})`
+    );
+    observedRetryAfter = retryAfterNum;
+    assert(
+      hit429Response.data?.code === 'TOO_MANY_REQUESTS',
+      `Código esperado TOO_MANY_REQUESTS, obteve ${hit429Response.data?.code}`
+    );
+    return `429 Too Many Requests acionado (Retry-After=${retryAfterNum}s)`;
   });
+
+  await test('SEC-RATELIMIT-BYPASS', 'Alterar e-mail no corpo ou spoofar X-Forwarded-For não contorna o bloqueio', async () => {
+    const bypass = new SessionClient('ratelimit-bypass');
+    const res = await bypass.req(
+      'POST',
+      '/auth/login',
+      { email: `outro-${Date.now()}@autoconecta.test`, senha: 'SenhaErradaQualquer' },
+      { headers: { 'X-Forwarded-For': '203.0.113.77' } }
+    );
+    assert(res.status === 429, `Tentativa de contorno deveria receber HTTP 429, obteve ${res.status}`);
+    return 'Bloqueio mantido mesmo alterando corpo/e-mail e X-Forwarded-For';
+  });
+
+  if (process.env.VERIFY_RATELIMIT_RECOVERY === 'true') {
+    await test('SEC-RATELIMIT-RECOVERY', 'Expiração da janela libera novamente o login legítimo', async () => {
+      const waitMs = (Math.min(observedRetryAfter, 65) + 2) * 1000;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      const clean = new SessionClient('recovery');
+      const res = await clean.req('POST', '/auth/login', {
+        email: 'candidato@autoconecta.test',
+        senha: DEMO_CANDIDATE_PASSWORD,
+      });
+      assert(res.status === 200, `Login legítimo após expiração deveria retornar 200, obteve ${res.status}`);
+      return `Login legítimo restabelecido após ${Math.round(waitMs / 1000)}s`;
+    });
+  }
 
   const passed = results.filter((r) => r.status === 'APROVADO').length;
   const failed = results.filter((r) => r.status === 'REPROVADO').length;

@@ -1,6 +1,6 @@
 # Guia de Deploy — Cloudflare Workers, Hyperdrive e Supabase
 
-Este guia descreve a criação e operação dos ambientes **Homologação (`staging`)** e **Produção (`production`)** utilizando exclusivamente **GitHub Actions + Cloudflare Workers (API + Static Assets) + Cloudflare Hyperdrive + Supabase (PostgreSQL + Storage + Edge Functions)**.
+Este guia descreve a criação e operação dos ambientes **Homologação (`staging`)** e **Produção (`production`)** utilizando exclusivamente **GitHub Actions + Cloudflare Workers (API + Static Assets + Durable Object SQLite) + Cloudflare Hyperdrive + Supabase (PostgreSQL + Storage + Edge Functions)**.
 
 ---
 
@@ -9,86 +9,95 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 | Recurso | Homologação (`staging`) | Produção (`production`) |
 | :--- | :--- | :--- |
 | **Branch GitHub** | `develop` | `main` |
-| **Cloudflare Worker** | `autoconecta-staging` | `autoconecta-prod` |
-| **Hyperdrive Config** | `autoconecta-staging-db` | `autoconecta-prod-db` |
-| **Projeto Supabase** | `autoconecta-staging` | `autoconecta-prod` |
+| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: 53b03837-5b73-4647-84d9-9b289de0ef08`) | `autoconecta-prod` (**não publicado**) |
+| **Durable Object** | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) |
+| **Hyperdrive Config** | `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) | `autoconecta-prod-db` (`REPLACE_WITH_PROD_HYPERDRIVE_ID`) |
+| **Projeto Supabase** | `tuxqikpnzzpcnxkpupru` | `jwwvzhmxciiyvfzscgjo` (**intocado**) |
 | **Bucket Privado** | `instructor-documents` | `instructor-documents` |
-| **`DEMO_MODE`** | `true` | `false` |
-| **Trigger de Deploy** | Automático no merge em `develop` | Manual autorizado (`workflow_dispatch` em `main`) |
+| **`DEMO_MODE`** | `true` | `false` (forçado no código em `production`) |
+| **Trigger de Deploy** | Automático no merge em `develop` (quando `STAGING_DEPLOY_ENABLED=true`) ou `workflow_dispatch` | Manual autorizado (`workflow_dispatch` em `main` com `confirm_backup_verified=YES`) |
 
 ---
 
-## 2. Provisionamento Inicial (Realizado pelo Proprietário)
+## 2. Provisionamento e Hardening TLS
 
 ### 2.1. Supabase (Staging e Produção separados)
 
-1. Crie dois projetos independentes no painel do Supabase: `autoconecta-staging` e `autoconecta-prod`.
-2. Crie um usuário PostgreSQL de privilégios mínimos para runtime (conforme template comentado em `supabase/migrations/20261215000002_storage_and_least_privilege.sql`), gerando senha forte distinta por ambiente. **Não utilize o usuário `postgres` como credencial permanente do backend.**
-3. Confirme que o bucket privado `instructor-documents` foi criado pelas migrations (público = `false`).
-4. Caso opte por **Alternativa A** na autenticação (delegar hashing `bcryptjs` para fora dos 10 ms de CPU do plano Workers Free), implante a Edge Function:
+1. Projetos independentes: `tuxqikpnzzpcnxkpupru` (staging) e `jwwvzhmxciiyvfzscgjo` (produção).
+2. Role de runtime `autoconecta_app` com `LOGIN`, privilégios mínimos (sem `BYPASSRLS`, `auditoria` append-only) e senha forte distinta por ambiente. **Não utilize `postgres` como credencial permanente do backend.**
+3. Bucket privado `instructor-documents` (`public = false`) criado via migration.
+4. Edge Function `auth-hash` implantada com segredo exclusivo por ambiente (`AUTH_HASH_INTERNAL_SECRET`):
    ```bash
-   supabase functions deploy auth-hash --project-ref <PROJECT_REF> --no-verify-jwt
-   supabase secrets set AUTH_HASH_INTERNAL_SECRET=<SEGREDO_FORTE_DISTINTO> --project-ref <PROJECT_REF>
+   npx supabase functions deploy auth-hash --remote=<PROJECT_REF> --no-verify-jwt --use-api
+   npx supabase secrets set AUTH_HASH_INTERNAL_SECRET=<SEGREDO_FORTE_DISTINTO> --project-ref <PROJECT_REF>
    ```
-   *(A função valida autenticação interna via `X-Internal-Auth` com comparação constante `timingSafeEqual`.)*
 
-### 2.2. Cloudflare Hyperdrive
+### 2.2. Cloudflare Hyperdrive com TLS `verify-full`
 
-Conecte o Hyperdrive usando a **Direct Connection String** do PostgreSQL do Supabase (com usuário `autoconecta_app` e `sslmode=require`), e **não** o endpoint Supavisor:
+Conecte o Hyperdrive usando a **Direct Connection** do PostgreSQL (`db.<ref>.supabase.co:5432`) com usuário `autoconecta_app` e `--caching-disabled`.
 
-```bash
-# Homologação
-npx wrangler hyperdrive create autoconecta-staging-db \
-  --connection-string="postgres://autoconecta_app:<SENHA_STAGING>@db.<REF_STAGING>.supabase.co:5432/postgres?sslmode=require" \
-  --caching-disabled=true
+- **Estado atual em staging (`e21409d1c3e64629bb91335844e15943`):** **`--sslmode verify-full` ATIVO**, validando assinatura da autoridade certificadora oficial do Supabase e identidade de hostname (`db.tuxqikpnzzpcnxkpupru.supabase.co`).
+- **Certificado CA registrado na Cloudflare:** `supabase-root-2021-ca` (`UUID: 1a935ddd-eb22-4f98-9765-99ca61cb3727`, `CN=Supabase Root 2021 CA`, válido até `26/04/2031`).
 
-# Produção
-npx wrangler hyperdrive create autoconecta-prod-db \
-  --connection-string="postgres://autoconecta_app:<SENHA_PROD>@db.<REF_PROD>.supabase.co:5432/postgres?sslmode=require" \
-  --caching-disabled=true
-```
+#### Comandos de referência para futuros ambientes (ex.: Produção)
 
-> **Consistência transacional:** O cache do Hyperdrive deve permanecer **desabilitado** (`--caching-disabled=true`) para não servir dados desatualizados em autenticação, agendamentos, pagamentos e auditoria.
-
-Após criar os recursos, substitua `REPLACE_WITH_STAGING_HYPERDRIVE_ID` e `REPLACE_WITH_PROD_HYPERDRIVE_ID` em [`wrangler.jsonc`](../wrangler.jsonc).
+1. Baixe `prod-ca-2021.crt` no [Supabase Dashboard](https://supabase.com/dashboard) → **Database → Settings → SSL Configuration → Download certificate**.
+2. Envie o certificado CA (caso ainda não exista na conta Cloudflare):
+   ```bash
+   npx wrangler cert upload certificate-authority --ca-cert ./prod-ca-2021.crt --name supabase-root-2021-ca
+   ```
+3. Atualize ou crie o Hyperdrive apontando para `<CA_CERT_UUID>`:
+   ```bash
+   npx wrangler hyperdrive update <HYPERDRIVE_ID> \
+     --ca-certificate-id <CA_CERT_UUID> \
+     --sslmode verify-full \
+     --caching-disabled
+   ```
+4. Confirme `GET /api/health` (`HTTP 200`, `"database":"connected"`).
 
 ### 2.3. Secrets de Runtime no Cloudflare Workers
 
-Configure secrets distintos por ambiente via CLI autenticada (nunca em `wrangler.jsonc`):
+Configure secrets distintos por ambiente via Wrangler CLI (nunca em `wrangler.jsonc`):
 
 ```bash
 npx wrangler secret put JWT_SECRET --env staging
-npx wrangler secret put SUPABASE_URL --env staging
 npx wrangler secret put SUPABASE_SECRET_KEY --env staging
 npx wrangler secret put FRONTEND_URL --env staging
 npx wrangler secret put CORS_ALLOWED_ORIGINS --env staging
-# Se usar Alternativa A:
-npx wrangler secret put AUTH_HASH_FUNCTION_URL --env staging
 npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
 ```
 
-Repita o procedimento para `--env production` com valores exclusivos de produção.
+*(Variáveis não secretas como `SUPABASE_URL`, `AUTH_HASH_FUNCTION_URL`, `SUPABASE_STORAGE_BUCKET` e `DEMO_MODE` estão declaradas em [`wrangler.jsonc`](../wrangler.jsonc)).*
 
 ---
 
-## 3. Configuração do GitHub e GitHub Actions
+## 3. GitHub Actions e Segurança Operacional
 
-Cadastre em **Settings → Environments** (`staging` e `production`, este último com *Required reviewers*) os secrets listados em [VARIAVEIS_DE_AMBIENTE.md](./VARIAVEIS_DE_AMBIENTE.md).
-
-**Controle único:** Mantenha o deploy automático nativo do Cloudflare conectado ao Git DESATIVADO (Workers Builds desativado), deixando o **GitHub Actions** como único orquestrador coordenado de migrations + Worker + smoke tests.
+- **URL ativa de homologação:** `https://autoconecta-staging.hugo-arimateia.workers.dev`
+- `.github/workflows/ci.yml`: executa **sem secrets privilegiados** em PRs para `develop` e `main` (`install:all`, `audit:all`, varredura de segredos, `typecheck`, `build`, `test:ratelimit`, Postgres 17 + migrations + seed + Playwright E2E + `test-api.mjs` + `wrangler deploy --dry-run`).
+- `.github/workflows/deploy-staging.yml`: avalia `vars.STAGING_DEPLOY_ENABLED` dentro de um step (`id: gate`) já no contexto do Environment `staging`, garantindo que variáveis de Environment sejam resolvidas corretamente, aplicando migrations antes do Worker, publicando `auth-hash` e `autoconecta-staging` (registrando Commit SHA e Worker Version ID no resumo) e rodando smoke tests pós-deploy (incluindo headers opcionais `CF-Access-Client-Id` e `CF-Access-Client-Secret`). **Não executa `db:seed` nem sobrescreve senhas existentes** durante novos deploys.
+- **Proteção da URL de Homologação (`Cloudflare Access` + Service Token):**
+  1. No **Cloudflare Zero Trust Dashboard → Access → Service Auth → Service Tokens**, crie um *Service Token* (`autoconecta-staging-automation`) e guarde `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET` fora do Git.
+  2. Em **Zero Trust → Access → Applications → Add an application → Self-hosted** (ou **Workers & Pages → `autoconecta-staging` → Settings → Domains & Routes → Enable Cloudflare Access**), proteja `autoconecta-staging.hugo-arimateia.workers.dev` com duas regras:
+     - **Allow (Humanos):** e-mails autorizados da equipe/UEPB (`hugo.arimateia@aluno.uepb.edu.br`, orientador/colegas).
+     - **Service Auth (Automação):** regra exigindo o *Service Token* criado acima (para Playwright, `test-api.mjs`, `verify-demo-accounts.mjs` e smoke tests CI enviando `CF-Access-Client-Id` + `CF-Access-Client-Secret`).
+  3. Valide primeiro com o Service Token antes de restringir totalmente a aplicação.
+- **Mantenha Workers Builds nativo desativado** na Cloudflare para que não haja corrida entre deploys do Cloudflare Git e do GitHub Actions.
 
 ---
 
-## 4. Fluxo do Pipeline
+## 4. Procedimento de Rollback (Staging e Produção)
 
-```mermaid
-flowchart LR
-  PR["Pull Request"] --> CI["CI: Typecheck + Build + Postgres Test + Wrangler Dry-Run"]
-  CI -->|"Merge aprovado em develop"| STG_DB["Supabase db push (staging)"]
-  STG_DB --> STG_WK["Wrangler deploy --env staging"]
-  STG_WK --> STG_SMK["Smoke Tests Staging"]
-  STG_SMK -->|"PR develop -> main + workflow_dispatch"| PROD_BKP["Checklist Backup + DB Ready"]
-  PROD_BKP --> PROD_DB["Supabase db push (prod)"]
-  PROD_DB --> PROD_WK["Wrangler deploy --env production"]
-  PROD_WK --> PROD_SMK["Smoke Tests Produção"]
-```
+1. **Rollback imediato do Worker (sem alterar banco):**
+   ```bash
+   npx wrangler deployments list --env staging
+   npx wrangler rollback <VERSION_ID_ESTAVEL> --env staging
+   ```
+   *(Ex.: versão anterior registrada `49dcb5c0-980c-4c97-b017-785903c11aef` antes de `53b03837-5b73-4647-84d9-9b289de0ef08` — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
+2. **Rollback no Git / GitHub:**
+   ```bash
+   git revert <COMMIT_PROBLEMATICO>
+   git push origin develop
+   ```
+   *(Nunca utilizar `git push --force` nem `supabase db reset` em ambientes compartilhados).*
+3. **Banco de Dados:** novas migrations devem sempre ser aditivas ou acompanhadas de backup prévio; em emergência, restaurar snapshot/backup antes de executar `UPDATE`/`ALTER` corretivo via nova migration versionada.

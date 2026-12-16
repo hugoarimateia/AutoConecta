@@ -35,19 +35,18 @@ export function createApp() {
     })
   );
 
-  app.use((req, res, next) => {
-    const allowedOrigins = getAllowedOrigins(req);
-    return cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.has(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
-      },
-      credentials: true,
-    })(req, res, next);
+  const corsMiddleware = cors((req, callback) => {
+    const expressReq = req as express.Request;
+    const allowedOrigins = getAllowedOrigins(expressReq);
+    const origin = expressReq.get('origin');
+    if (!origin || allowedOrigins.has(origin)) {
+      callback(null, { origin: true, credentials: true });
+      return;
+    }
+    callback(null, { origin: false, credentials: true });
   });
+
+  app.use(corsMiddleware);
 
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));

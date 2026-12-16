@@ -63,23 +63,35 @@ jobs:
         run: |
           supabase functions deploy auth-hash --remote=${{ env.SUPABASE_PROJECT_REF_PROD }} --no-verify-jwt --use-api
 
-      - name: Deploy Cloudflare Worker Produção (API + Assets)
+      - name: Deploy Cloudflare Worker Produção (API + Assets) e registrar Version ID
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx wrangler deploy --env production
+        run: |
+          npx wrangler deploy --env production | tee /tmp/wrangler_prod_deploy.log
+          VERSION_ID=$(grep -Eo 'Current Version ID: [a-z0-9-]+' /tmp/wrangler_prod_deploy.log | awk '{print $4}' || true)
+          echo "### Deploy Produção Autorizado" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit SHA:** \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Worker:** \`autoconecta-prod\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Version ID:** \`${VERSION_ID:-nao-identificado}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verificação pós-deploy (Health Check HTTP 200 + DB connected + Smoke Tests)
         env:
           PROD_URL: ${{ vars.PROD_BASE_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           if [ -z "$PROD_URL" ]; then
             echo "PROD_BASE_URL não definida; defina a URL workers.dev antes de liberar produção."
             exit 1
           fi
-          HEALTH_BODY=$(curl -fsS "${PROD_URL}/api/health")
+          CF_HEADERS=()
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            CF_HEADERS=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
+          fi
+          HEALTH_BODY=$(curl -fsS "${CF_HEADERS[@]}" "${PROD_URL}/api/health")
           echo "$HEALTH_BODY" | grep -q '"database":"connected"'
-          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${PROD_URL}/")
+          STATUS_HTML=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${PROD_URL}/")
           [ "$STATUS_HTML" = "200" ]
-          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${PROD_URL}/api/rota-inexistente-smoke")
+          STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "${CF_HEADERS[@]}" "${PROD_URL}/api/rota-inexistente-smoke")
           [ "$STATUS_404" = "404" ]
           echo "Deploy Produção autorizado publicado para commit ${{ github.sha }}"
