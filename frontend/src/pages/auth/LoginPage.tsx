@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import logoAutoConecta from '../../assets/logo-autoconecta.png';
-import { getHomePathForRole, useAuth } from '../../contexts/AuthContext';
-import { ApiError } from '../../services/api';
 import { ErrorBanner } from '../../components/Feedback';
+import { ShieldIcon } from '../../components/Icons';
+import { BrandLogo, Button, FormField, Input, PasswordInput, ThemeSwitcher } from '../../components/ui';
+import { getHomePathForRole, useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { pushToast } = useToast();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,9 +23,10 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login(email, senha);
+      pushToast(`Bem-vindo, ${user.nome}!`, 'success');
       navigate(getHomePathForRole(user.perfil), { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível entrar. Tente novamente.');
+      setError(err instanceof ApiError ? err.message : 'Não foi possível autenticar.');
     } finally {
       setSubmitting(false);
     }
@@ -31,90 +34,97 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card stack">
-        <div style={{ textAlign: 'center' }}>
-          <img
-            src={logoAutoConecta}
-            alt="AutoConecta"
-            style={{ width: 210, height: 'auto', margin: '0 auto 10px', display: 'block' }}
-          />
-          <p className="muted">Encontre o instrutor ideal para suas aulas práticas de direção.</p>
-        </div>
-
-        <div className="auth-tabs" role="tablist" aria-label="Modo de acesso">
-          <Link to="/login" className="auth-tab active" aria-current="page">
-            Entrar
-          </Link>
-          <Link to="/cadastro" className="auth-tab">
-            Cadastrar
-          </Link>
-        </div>
-
-        <div>
-          <h1 style={{ fontSize: '1.45rem' }}>Bem-vindo!</h1>
-          <p className="muted" style={{ marginTop: 4 }}>
-            Faça login com seu e-mail e senha cadastrados.
-          </p>
-        </div>
-
-        <ErrorBanner message={error} />
-
-        <form onSubmit={handleSubmit} className="stack" noValidate>
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-email">
-              E-mail <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id="login-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="seu.email@exemplo.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+      <div className="auth-shell">
+        <aside className="auth-brand-aside">
+          <div className="stack">
+            <Link to="/" aria-label="Voltar para a página inicial" style={{ width: 'fit-content' }}>
+              <BrandLogo variant="dark" size="lg" />
+            </Link>
+            <h2 style={{ fontSize: '1.65rem', lineHeight: 1.2, color: '#ffffff' }}>
+              Formação prática com transparência, agenda segura e foco no aluno.
+            </h2>
+            <p style={{ color: '#b5b5be', fontSize: '0.94rem' }}>
+              Acesse seu painel como candidato, instrutor autônomo ou administrador para acompanhar
+              agendamentos, veículos, credenciais e evolução técnica.
+            </p>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-password">
-              Senha <span aria-hidden="true">*</span>
-            </label>
-            <div className="password-wrap">
-              <input
+          <div className="stack-sm">
+            <div className="row" style={{ gap: 10, color: '#ffd447', fontWeight: 600 }}>
+              <ShieldIcon />
+              <span>Sessão protegida com cookies HttpOnly e validação RBAC</span>
+            </div>
+            <small style={{ color: '#9e9ea8' }}>
+              Universidade Estadual da Paraíba (UEPB) · Projeto Acadêmico AutoConecta
+            </small>
+          </div>
+        </aside>
+
+        <div className="auth-card stack" style={{ width: '100%' }}>
+          <div className="row between">
+            <Link to="/" className="btn btn-ghost btn-sm" style={{ paddingInline: 8 }}>
+              ← Início
+            </Link>
+            <ThemeSwitcher mode="compact" />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+            <BrandLogo variant="auto" size="md" />
+          </div>
+
+          <div className="auth-tabs" role="tablist" aria-label="Acesso">
+            <span className="auth-tab active" aria-current="page">
+              Entrar
+            </span>
+            <Link to="/cadastro" className="auth-tab">
+              Criar conta
+            </Link>
+          </div>
+
+          <div className="stack-sm" style={{ gap: 4 }}>
+            <h1>Bem-vindo de volta</h1>
+            <p className="muted">Informe suas credenciais para acessar seu painel.</p>
+          </div>
+
+          <ErrorBanner message={error} />
+
+          <form onSubmit={handleSubmit} className="stack">
+            <FormField id="login-email" label="E-mail" required>
+              <Input
+                id="login-email"
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+                autoCapitalize="none"
+                placeholder="seu.email@exemplo.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </FormField>
+
+            <FormField id="login-password" label="Senha" required>
+              <PasswordInput
                 id="login-password"
                 name="senha"
-                type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
-                placeholder="Sua senha"
+                placeholder="Digite sua senha"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
               />
-              <button
-                type="button"
-                className="password-toggle"
-                aria-pressed={showPassword}
-                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                onClick={() => setShowPassword((prev) => !prev)}
-              >
-                {showPassword ? 'Ocultar' : 'Ver'}
-              </button>
-            </div>
-          </div>
+            </FormField>
 
-          <button type="submit" className="btn btn-block" disabled={submitting}>
-            {submitting ? 'Entrando...' : 'Entrar'}
-          </button>
-        </form>
+            <Button type="submit" block loading={submitting}>
+              {submitting ? 'Autenticando...' : 'Entrar'}
+            </Button>
+          </form>
 
-        <p style={{ textAlign: 'center', fontSize: 13 }} className="muted">
-          Não tem uma conta? <Link to="/cadastro">Cadastre-se</Link> •{' '}
-          <Link to="/termos">Termos e privacidade</Link>
-        </p>
+          <p className="muted" style={{ fontSize: 12.5, textAlign: 'center' }}>
+            Ao acessar, você concorda com os{' '}
+            <Link to="/termos">Termos de Uso e Aviso de Privacidade</Link>.
+          </p>
+        </div>
       </div>
     </div>
   );
