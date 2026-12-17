@@ -215,7 +215,11 @@ export function AppShell({
             <div className="topbar">
               <div className="stack-sm" style={{ gap: 4 }}>
                 <Breadcrumb items={breadcrumbItems} />
-                {sectionTitle && <h2 style={{ fontSize: '1.1rem' }}>{sectionTitle}</h2>}
+                {sectionTitle && (
+                  <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {sectionTitle}
+                  </span>
+                )}
               </div>
               <div className="row" style={{ gap: 10 }}>
                 <ThemeSwitcher mode="compact" />
