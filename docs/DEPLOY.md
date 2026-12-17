@@ -9,7 +9,7 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 | Recurso | Homologação (`staging`) | Produção (`production`) |
 | :--- | :--- | :--- |
 | **Branch GitHub** | `develop` | `main` |
-| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: 4d1271a8-a9c0-4e49-abbd-6932893c9ec0`) | `autoconecta-prod` (**não publicado**) |
+| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: fd84e065-da41-4e94-b75d-bf05e62c3eba`) | `autoconecta-prod` (**não publicado**) |
 | **Durable Object** | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) |
 | **Hyperdrive Config** | `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) | `autoconecta-prod-db` (`REPLACE_WITH_PROD_HYPERDRIVE_ID`) |
 | **Projeto Supabase** | `tuxqikpnzzpcnxkpupru` | `jwwvzhmxciiyvfzscgjo` (**intocado**) |
@@ -102,15 +102,15 @@ Consulte detalhes em [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOL
 
 ## 4. Procedimento de Rollback (Staging e Produção)
 
-1. **Rollback imediato do Worker (sem alterar banco):**
+1. **Rollback imediato do Worker (sem alterar banco — atenção ao piso de segurança V4.1.3):**
    ```bash
    # Modo assistido (identifica a versão anterior, exige confirmação "CONFIRMAR" e valida health:staging)
    npm run rollback:staging
 
-   # Ou especifique o Version ID desejado
-   npm run rollback:staging -- --version bf0801c0-02eb-4224-b883-f40a0a90fbcf
+   # Ou especifique o Version ID desejado (igual ou posterior ao piso mínimo seguro)
+   npm run rollback:staging -- --version fd84e065-da41-4e94-b75d-bf05e62c3eba
    ```
-   *(Histórico recente em staging: `4d1271a8-a9c0-4e49-abbd-6932893c9ec0` ← `bf0801c0-02eb-4224-b883-f40a0a90fbcf` ← `8510ad40-aed0-4c27-a8d5-5a0826ddb982` ← `53b03837-5b73-4647-84d9-9b289de0ef08` V3.7 — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
+   > **Piso mínimo seguro de rollback após rotação de `JWT_SECRET` (V4.1.3):** o `Version ID` **`fd84e065-da41-4e94-b75d-bf05e62c3eba`** (`2026-12-17T23:07:09Z`) incorpora a rotação criptográfica de `JWT_SECRET`. Como versões anteriores do Worker na Cloudflare mantêm o snapshot antigo dos secrets (ex.: `6bbd799f-e324-4356-a9ba-fbc475c1f402`, `4d1271a8-a9c0-4e49-abbd-6932893c9ec0`, `bf0801c0-02eb-4224-b883-f40a0a90fbcf`, `53b03837-5b73-4647-84d9-9b289de0ef08`), **não execute** `wrangler rollback` para versões anteriores a `fd84e065-da41-4e94-b75d-bf05e62c3eba`. Para reverter código preservando o `JWT_SECRET` rotacionado, utilize **`git revert <SHA>` + `npm run deploy:staging`**.
 2. **Rollback no Git / GitHub:**
    ```bash
    git revert <COMMIT_PROBLEMATICO>

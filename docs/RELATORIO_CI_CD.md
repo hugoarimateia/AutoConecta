@@ -1,19 +1,19 @@
-# Relatório de Auditoria CI/CD e Segurança Colaborativa — AutoConecta V4.1
+# Relatório de Auditoria CI/CD e Segurança Colaborativa — AutoConecta V4.1.3
 
-**Data da última atualização:** 17/12/2026  
-**Repositório:** `https://github.com/hugoarimateia/AutoConecta.git` (`default_branch: main`)  
-**Branch auditada:** `develop` (`5310c31`, PRs `#1`, `#2` e `#3` integrados) + endurecimento do pipeline em `chore/v4-1-release-hardening`
+**Data da última atualização:** 17/12/2026 (BRT / 18/12/2026 UTC)  
+**Repositório:** `https://github.com/hugoarimateia/AutoConecta.git` (`default_branch: main`, visibilidade atual `public` — alteração manual pendente pelo proprietário)  
+**Branch auditada:** `develop` (`6bad9ce`, PRs `#1`–`#4` integrados)
 
 ---
 
 ## 1. Diagnóstico Real do Repositório, Plano GitHub Free e Execuções Actions
 
-| Item Verificado | Estado Observado | Impacto na Segurança |
+| Item Verificado | Estado Observado | Impacto na Segurança e Entrega |
 | :--- | :--- | :--- |
-| **GitHub CLI (`gh`) & Pull Requests** | **`gh 2.108.0` autenticado** via `keyring` (`hugoarimateia`). `PR #1` (`7fc3bdc`), `PR #2` (`8b33422`) e `PR #3` (`5310c31`) integrados em `develop`. | Permite abertura automática de PRs, inspeção de `ci.yml` e retomada controlada sem expor tokens no workspace/logs. |
-| **Execução real de `.github/workflows/ci.yml`** | Consulta direta à API (`gh api repos/hugoarimateia/AutoConecta/actions/runs`) retornou **`total_count: 0`**. Nos PRs `#1`–`#3`, apenas `Supabase Preview (SKIPPED)` apareceu como check concluído. | **Risco corrigido na V4.1:** scripts de release/deploy agora exigem conclusão `success` explícita do workflow `CI — Validação e Testes Integrados` (`ci.yml`), recusando tratar `Supabase Preview (SKIPPED)` como CI aprovado. |
-| **Plano GitHub atual vs. GitHub Education** | **GitHub Student Developer Pack** (`hugoarimateia` / UEPB) **aprovado em 16/12/2026**, com liberação prevista dos recursos Pro em **19/12/2026**. | Enquanto o Pro não ativa completamente e não houver revisão das proteções de branch/Environment, `STAGING_DEPLOY_ENABLED` permanece `false`. |
-| **Modelo Único de Publicação (V4.1 Hardening)** | Orquestrador `release-staging.mjs` com lock exclusivo (`.wrangler/staging-release.lock`), checagem de runs ativos em `deploy-staging.yml`, detecção de mudanças DB/Edge em todo o diff e skip idempotente para commits não-runtime. | Impede publicações concorrentes, evita deploy de código não revisado/sem CI e bloqueia alterações indevidas de banco/produção. |
+| **GitHub CLI (`gh`) & Pull Requests** | **`gh 2.108.0` autenticado** via `keyring` (`hugoarimateia`). `PR #1` (`7fc3bdc`), `PR #2` (`8b33422`), `PR #3` (`5310c31`) e **`PR #4` (`6bad9ce`)** integrados em `develop`. | Permite abertura automática de PRs, inspeção real de `ci.yml` e retomada controlada sem expor tokens no workspace/logs. |
+| **Execução real de `.github/workflows/ci.yml` (V4.1.2 / V4.1.3)** | Após reativação do GitHub Actions pelo proprietário no PR `#4`, o pipeline executou realmente e revelou duas falhas corrigidas antes do merge: **(1)** `50173768474` (cancelado após diagnóstico de `npx --prefix frontend vite preview` servindo fora de `frontend/` → fix `91700a7`); **(2)** `50176958063` (Playwright `16/16` e `verify:demo-accounts` `10/10` aprovados, `SEC-RATELIMIT-BYPASS` falhou em Node devido a `X-Forwarded-For` sobre `trust proxy` → fix `9d24483` em `ratelimit.middleware.ts`); **(3)** **`50178134932` (`success` em 15/15 etapas)** no PR `#4` e **`50178733299` (`success`)** no merge em `develop`. | Elimina qualquer confiança em checks ignorados (`Supabase Preview SKIPPED`): `ci.yml` valida realmente Playwright E2E, PostgreSQL 17, `verify:demo-accounts` e `test-api.mjs` (`30/30`). |
+| **Plano GitHub atual vs. GitHub Education** | **GitHub Student Developer Pack** (`hugoarimateia` / UEPB) **aprovado em 16/12/2026**, com liberação prevista dos recursos Pro em **19/12/2026**. | Enquanto o Pro não ativa completamente e não houver revisão das proteções de branch/Environment, **`STAGING_DEPLOY_ENABLED` permanece `false`**. |
+| **Modelo Único de Publicação (V4.1 Hardening)** | Orquestrador `release-staging.mjs` com lock exclusivo (`.wrangler/staging-release.lock`), checagem de runs ativos em `deploy-staging.yml` (validada na prática diante do run `50178733270`), detecção de mudanças DB/Edge em todo o diff e skip idempotente para commits não-runtime. | Impede publicações concorrentes, evita deploy de código não revisado/sem CI e bloqueia alterações indevidas de banco/produção. |
 
 ---
 
