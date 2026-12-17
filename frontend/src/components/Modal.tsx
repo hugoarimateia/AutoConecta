@@ -3,6 +3,7 @@ import React, { useEffect, useId, useRef } from 'react';
 interface ModalProps {
   open: boolean;
   title: string;
+  size?: 'sm' | 'md' | 'lg';
   onClose: () => void;
   children: React.ReactNode;
 }
@@ -10,7 +11,7 @@ interface ModalProps {
 /**
  * Modal baseado no elemento nativo <dialog> (showModal), seguindo Modern Web Guidance.
  */
-export function Modal({ open, title, onClose, children }: ModalProps) {
+export function Modal({ open, title, size = 'md', onClose, children }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -34,7 +35,6 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
     };
     el.addEventListener('close', handleClose);
 
-    // Fallback de light-dismiss para navegadores sem suporte nativo a closedby="any"
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -65,10 +65,12 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
     };
   }, [onClose]);
 
+  const sizeClass = size === 'md' ? '' : size;
+
   return (
     <dialog
       ref={dialogRef}
-      className="ac-dialog"
+      className={`ac-dialog ${sizeClass}`.trim()}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
     >

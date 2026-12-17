@@ -1,18 +1,29 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import {
+  CalendarIcon,
+  CarIcon,
+  CheckIcon,
+  DocumentIcon,
+  ShieldIcon,
+  StarIcon,
+  WalletIcon,
+} from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Avatar, Badge, Button, Card, DashboardStat, Switch } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
 import { instructorService } from '../../services/instructor.service';
 import { Booking, Vehicle } from '../../types';
-import { ApiError } from '../../services/api';
-import { formatCurrency, formatDateTime, getInitials, LABELS_SERVICO } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
-import { CalendarIcon, CarIcon, ShieldIcon, StarIcon, WalletIcon } from '../../components/Icons';
+import { formatCurrency, formatDateTime, LABELS_SERVICO } from '../../utils/format';
 
 export function InstructorDashboardPage() {
   const { user, refreshUser } = useAuth();
+  const { pushToast } = useToast();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [receitaBruta, setReceitaBruta] = useState(0);
@@ -33,11 +44,13 @@ export function InstructorDashboardPage() {
       ]);
       setBookings(bookRes.agendamentos);
       setVehicles(vehRes.veiculos);
-      setReceitaBruta(payRes.resumo?.receita_bruta ?? 0);
-      setValorLiquido(payRes.resumo?.valor_liquido ?? 0);
+      if (payRes.resumo) {
+        setReceitaBruta(payRes.resumo.receita_bruta);
+        setValorLiquido(payRes.resumo.valor_liquido);
+      }
       setError(null);
     } catch {
-      setError('Erro ao carregar dados do painel do instrutor.');
+      setError('Não foi possível carregar os dados do painel do instrutor.');
     } finally {
       setLoading(false);
     }
@@ -53,11 +66,12 @@ export function InstructorDashboardPage() {
     setSuccess(null);
     try {
       await bookingService.updateStatus(id, acao);
-      setSuccess(
+      const msg =
         acao === 'CONFIRMAR'
-          ? `Solicitação #${id} confirmada na sua agenda!`
-          : `Solicitação #${id} recusada.`
-      );
+          ? `Agendamento #${id} confirmado com sucesso.`
+          : `Agendamento #${id} recusado.`;
+      setSuccess(msg);
+      pushToast(msg, acao === 'CONFIRMAR' ? 'success' : 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar solicitação.');
@@ -73,13 +87,13 @@ export function InstructorDashboardPage() {
       const nextValue = !Boolean(user?.aceita_solicitacoes);
       await instructorService.updateMyProfessionalProfile({ aceita_solicitacoes: nextValue });
       await refreshUser();
-      setSuccess(
-        nextValue
-          ? 'Você está disponível para receber novas solicitações.'
-          : 'Novas solicitações pausadas temporariamente.'
-      );
+      const msg = nextValue
+        ? 'Você está disponível para receber novas solicitações.'
+        : 'Recebimento de novas solicitações pausado.';
+      setSuccess(msg);
+      pushToast(msg, 'info');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar disponibilidade.');
+      setError(err instanceof ApiError ? err.message : 'Erro ao alterar disponibilidade.');
     } finally {
       setToggling(false);
     }
@@ -88,66 +102,63 @@ export function InstructorDashboardPage() {
   const pendingRequests = bookings.filter((b) => b.status === 'SOLICITADO');
   const confirmedCount = bookings.filter((b) => b.status === 'CONFIRMADO').length;
   const completedCount = bookings.filter((b) => b.status === 'CONCLUIDO').length;
-  const primaryVehicle = vehicles.find((v) => Boolean(v.ativo));
+  const primaryVehicle = vehicles[0];
 
   return (
-    <AppShell sectionTitle="Início">
+    <AppShell sectionTitle="Painel do instrutor">
       <div className="stack">
         {user?.status_validacao !== 'APROVADO' && (
-          <div className="note">
-            <strong>Situação profissional ({user?.status_validacao}):</strong> Pela regra RN01,
-            seu perfil somente aparece nas buscas e recebe novos agendamentos após aprovação
-            administrativa e autorização dentro da validade.{' '}
-            <Link to="/instrutor/credenciais">Verificar credenciais e documentos ›</Link>
+          <div className="note row between" style={{ alignItems: 'center' }}>
+            <div>
+              <strong>Situação profissional ({user?.status_validacao || 'PENDENTE'}):</strong>{' '}
+              Pela regra RN01, instrutores em análise, correção solicitada ou recusados não
+              aparecem na busca pública nem recebem novas solicitações até aprovação
+              administrativa.
+              {user?.justificativa_validacao ? ` — Parecer: ${user.justificativa_validacao}` : ''}
+            </div>
+            <Link to="/instrutor/credenciais" className="btn btn-sm">
+              Verificar credenciais ›
+            </Link>
           </div>
         )}
 
-        <div className="panel">
-          <div className="row between" style={{ alignItems: 'flex-start' }}>
-            <div className="row">
-              <span className="avatar avatar-lg">{getInitials(user?.nome)}</span>
-              <div>
-                <div className="row" style={{ gap: 8 }}>
-                  <h1>{user?.nome}</h1>
-                  <StatusBadge
-                    status={user?.status_validacao || 'PENDENTE'}
-                    labelOverride={
-                      user?.status_validacao === 'APROVADO'
-                        ? 'Instrutor Verificado'
-                        : undefined
-                    }
-                  />
-                </div>
-                <div className="row" style={{ marginTop: 4, gap: 8 }}>
-                  <span className="yellow row" style={{ gap: 4 }}>
-                    <StarIcon filled />{' '}
-                    <strong>
-                      {Number(user?.nota_media || 0) > 0
-                        ? Number(user?.nota_media).toFixed(1)
-                        : 'Sem avaliações'}
-                    </strong>
-                  </span>
-                  <small>({user?.total_avaliacoes || 0} avaliações)</small>
-                  <small>
-                    • {user?.municipio} – {user?.uf}
-                  </small>
-                </div>
+        <Card elevated className="row between" style={{ alignItems: 'flex-start' }}>
+          <div className="row">
+            <Avatar name={user?.nome} size="lg" />
+            <div>
+              <div className="row" style={{ gap: 8 }}>
+                <h1>{user?.nome}</h1>
+                <StatusBadge
+                  status={user?.status_validacao || 'PENDENTE'}
+                  labelOverride={
+                    user?.status_validacao === 'APROVADO' ? 'Instrutor Verificado' : undefined
+                  }
+                />
+              </div>
+              <div className="row" style={{ marginTop: 4, gap: 8 }}>
+                <span className="yellow row" style={{ gap: 4 }}>
+                  <StarIcon filled />{' '}
+                  <strong>
+                    {Number(user?.nota_media || 0) > 0
+                      ? Number(user?.nota_media).toFixed(1)
+                      : 'Sem avaliações'}
+                  </strong>
+                </span>
+                <small>({user?.total_avaliacoes || 0} avaliações)</small>
+                <small>
+                  · {user?.municipio} – {user?.uf}
+                </small>
               </div>
             </div>
-
-            <div className="row">
-              <label className="row" style={{ cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(user?.aceita_solicitacoes)}
-                  disabled={toggling}
-                  onChange={handleToggleAvailability}
-                />
-                <span>Disponível para solicitações</span>
-              </label>
-            </div>
           </div>
-        </div>
+
+          <Switch
+            checked={Boolean(user?.aceita_solicitacoes)}
+            disabled={toggling}
+            onChange={handleToggleAvailability}
+            label="Disponível para solicitações"
+          />
+        </Card>
 
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
@@ -157,55 +168,60 @@ export function InstructorDashboardPage() {
         ) : (
           <>
             <div className="grid g4">
-              <div className="panel">
-                <div className="muted">Ganhos líquidos (demo)</div>
-                <div className="metric number yellow">{formatCurrency(valorLiquido)}</div>
-                <small>Bruto: {formatCurrency(receitaBruta)}</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Solicitações pendentes</div>
-                <div className="metric">{pendingRequests.length}</div>
-                <small>Aguardando sua decisão</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Aulas confirmadas</div>
-                <div className="metric">{confirmedCount}</div>
-                <small>Prontas para execução</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Aulas concluídas</div>
-                <div className="metric">{completedCount}</div>
-                <small>Com relatório registrado</small>
-              </div>
+              <DashboardStat
+                label="Ganhos líquidos (demo)"
+                value={formatCurrency(valorLiquido)}
+                hint={`Bruto: ${formatCurrency(receitaBruta)}`}
+                icon={<WalletIcon />}
+                accent
+              />
+              <DashboardStat
+                label="Solicitações pendentes"
+                value={pendingRequests.length}
+                hint="Aguardando sua decisão"
+                icon={<CalendarIcon />}
+              />
+              <DashboardStat
+                label="Aulas confirmadas"
+                value={confirmedCount}
+                hint="Prontas para execução"
+                icon={<CheckIcon />}
+              />
+              <DashboardStat
+                label="Aulas concluídas"
+                value={completedCount}
+                hint="Com relatório registrado"
+                icon={<DocumentIcon />}
+              />
             </div>
 
             <div className="grid g4">
-              <Link to="/instrutor/disponibilidade" className="panel-compact row">
-                <CalendarIcon />
+              <Link to="/instrutor/disponibilidade" className="ac-card interactive row">
+                <CalendarIcon className="ico yellow" />
                 <div>
                   <strong>Minha agenda</strong>
                   <br />
                   <small>Horários semanais</small>
                 </div>
               </Link>
-              <Link to="/instrutor/veiculos" className="panel-compact row">
-                <CarIcon />
+              <Link to="/instrutor/veiculos" className="ac-card interactive row">
+                <CarIcon className="ico yellow" />
                 <div>
                   <strong>Meus veículos</strong>
                   <br />
                   <small>{vehicles.length} cadastrado(s)</small>
                 </div>
               </Link>
-              <Link to="/instrutor/credenciais" className="panel-compact row">
-                <ShieldIcon />
+              <Link to="/instrutor/credenciais" className="ac-card interactive row">
+                <ShieldIcon className="ico yellow" />
                 <div>
                   <strong>Credenciais</strong>
                   <br />
                   <small>Documentos e validade</small>
                 </div>
               </Link>
-              <Link to="/instrutor/financeiro" className="panel-compact row">
-                <WalletIcon />
+              <Link to="/instrutor/financeiro" className="ac-card interactive row">
+                <WalletIcon className="ico yellow" />
                 <div>
                   <strong>Financeiro</strong>
                   <br />
@@ -215,80 +231,81 @@ export function InstructorDashboardPage() {
             </div>
 
             <div className="grid g-asym">
-              <div className="panel stack">
+              <Card className="stack">
                 <div className="row between">
                   <h2>Solicitações de aulas</h2>
-                  <Link to="/instrutor/agenda" className="yellow" style={{ fontSize: 13 }}>
+                  <Link to="/instrutor/agenda" className="btn btn-ghost btn-sm">
                     Ver todas ›
                   </Link>
                 </div>
                 {pendingRequests.length === 0 ? (
                   <p className="muted">Nenhuma solicitação aguardando resposta no momento.</p>
                 ) : (
-                  pendingRequests.map((req) => (
-                    <div key={req.id} className="panel-compact stack-sm">
-                      <div className="row between">
-                        <div className="row">
-                          <span className="avatar">{getInitials(req.candidato_nome)}</span>
-                          <div>
-                            <strong>{req.candidato_nome}</strong>
-                            <br />
-                            <small>
-                              {LABELS_SERVICO[req.tipo_servico] || req.tipo_servico} •{' '}
-                              {formatDateTime(req.data_hora)} ({req.duracao_minutos} min)
-                            </small>
+                  <div className="stack-sm">
+                    {pendingRequests.map((req) => (
+                      <Card key={req.id} elevated className="stack-sm">
+                        <div className="row between">
+                          <div className="row">
+                            <Avatar name={req.candidato_nome} />
+                            <div>
+                              <strong>{req.candidato_nome}</strong>
+                              <br />
+                              <small>
+                                {LABELS_SERVICO[req.tipo_servico] || req.tipo_servico} ·{' '}
+                                {formatDateTime(req.data_hora)} ({req.duracao_minutos} min)
+                              </small>
+                            </div>
                           </div>
+                          <strong className="number">{formatCurrency(req.preco_contratado)}</strong>
                         </div>
-                        <strong className="number">{formatCurrency(req.preco_contratado)}</strong>
-                      </div>
-                      <small>Ponto de encontro: {req.ponto_encontro}</small>
-                      <div className="row">
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={busyId === req.id}
-                          onClick={() => handleQuickDecision(req.id, 'CONFIRMAR')}
-                        >
-                          Aceitar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          disabled={busyId === req.id}
-                          onClick={() => handleQuickDecision(req.id, 'RECUSAR')}
-                        >
-                          Recusar
-                        </button>
-                        <Link to="/instrutor/agenda" className="btn btn-outline btn-sm">
-                          Propor reagendamento
-                        </Link>
-                      </div>
-                    </div>
-                  ))
+                        <small>Ponto de encontro: {req.ponto_encontro}</small>
+                        <div className="row">
+                          <Button
+                            size="sm"
+                            disabled={busyId === req.id}
+                            onClick={() => handleQuickDecision(req.id, 'CONFIRMAR')}
+                          >
+                            Aceitar
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busyId === req.id}
+                            onClick={() => handleQuickDecision(req.id, 'RECUSAR')}
+                          >
+                            Recusar
+                          </Button>
+                          <Link to="/instrutor/agenda" className="btn btn-outline btn-sm">
+                            Propor reagendamento
+                          </Link>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
                 )}
-              </div>
+              </Card>
 
-              <div className="panel stack">
+              <Card className="stack">
                 <div className="row between">
                   <h2>Seu veículo principal</h2>
-                  <Link to="/instrutor/veiculos" className="yellow" style={{ fontSize: 13 }}>
+                  <Link to="/instrutor/veiculos" className="btn btn-ghost btn-sm">
                     Gerenciar ›
                   </Link>
                 </div>
                 {primaryVehicle ? (
-                  <div className="panel-compact stack-sm">
+                  <Card elevated className="stack-sm">
                     <div className="row between">
                       <strong>{primaryVehicle.modelo}</strong>
-                      <span className="chip ok">Ativo</span>
+                      <Badge tone="success">Ativo</Badge>
                     </div>
                     <small>
-                      {primaryVehicle.ano} • Placa {primaryVehicle.placa} • Câmbio{' '}
+                      {primaryVehicle.ano} · Placa {primaryVehicle.placa} · Câmbio{' '}
                       {primaryVehicle.cambio}
                     </small>
                     {primaryVehicle.documento_info && (
                       <small className="green">{primaryVehicle.documento_info}</small>
                     )}
-                  </div>
+                  </Card>
                 ) : (
                   <p className="muted">
                     Nenhum veículo próprio ativo cadastrado.{' '}
@@ -305,7 +322,7 @@ export function InstructorDashboardPage() {
                     Abrir registros
                   </Link>
                 </div>
-              </div>
+              </Card>
             </div>
           </>
         )}

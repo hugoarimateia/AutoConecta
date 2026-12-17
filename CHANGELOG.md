@@ -2,6 +2,19 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [4.0.0-rc] — 2026-12-16 (Design System, Identidade Visual e Hardening Access em `feature/v4-design-system`)
+
+### Adicionado
+- **Design System V4.0 & Temas Light/Dark WCAG AA:** `frontend/index.html` com script anti-FOUC e `Plus Jakarta Sans`, `tokens.css`, `global.css`, `ThemeContext`, `ToastContext` e 17 módulos reutilizáveis em `frontend/src/components/ui/` (`BrandLogo`, `Button`, `Card`, `DashboardStat`, `DataTable`, `Drawer`, `FormControls`, `Stepper`, `Tabs`, `ThemeSwitcher`, etc.).
+- **Ativos de Marca Oficiais (`4ff745c`):** pacote copiado em `docs/referencias-v4/` e logotipos transparentes RGBA (`logo-light-surface`, `logo-dark-surface`, `logo-pill-yellow`, `symbol-*`) e favicons em `frontend/public/`.
+- **Landing Page & Fluxos Redesenhados (`dd40784`–`1ebac3f`):** nova `LandingPage.tsx` em `/`, `LoginPage.tsx` em 2 colunas, `RegisterPage.tsx` e `BookLessonPage.tsx` com `Stepper` de 3 etapas, `SearchInstructorsPage.tsx` com filtros colapsáveis em `Drawer` + `FilterChip` (`UX-02`), `AppShell.tsx` com drawer completo no mobile/tablet (`UX-01`), `DemoMap.tsx` por coordenadas relativas (`UX-07`) e `DataTable` com busca/paginação nos painéis admin (`UX-08`).
+- **Suíte Visual/Responsiva (`0996ee6`):** `tests/e2e/v4-ui.spec.ts` com matriz de `320px` a `1920px`, persistência de temas e 15 evidências visuais em `docs/evidencias/ui-ux-v4/`.
+- **Documentação V4.0:** `DESIGN_SYSTEM_V4.md`, `IDENTIDADE_VISUAL_V4.md`, `RELATORIO_IMPLEMENTACAO_V4.md` e `RELATORIO_TESTES_V4.md`.
+
+### Alterado / Endurecido
+- **Fase Zero Cloudflare Access (`a8e5083`):** removida injeção global de `extraHTTPHeaders` em `playwright.config.ts`; cabeçalhos `CF-Access-Client-Id` e `CF-Access-Client-Secret` restritos exclusivamente à origem HTTPS autorizada em `tests/e2e/helpers/access.ts`, `scripts/test-api.mjs` e `scripts/verify-demo-accounts.mjs`.
+- **Copywriting (`UX-04`):** removidas todas as referências legadas a `MySQL` e `V1.0` em `frontend/src/`.
+
 ## [3.7.0-rc] — 2026-12-16 (Consolidação Final de Infraestrutura, PR `#1` em andamento)
 
 ### Adicionado

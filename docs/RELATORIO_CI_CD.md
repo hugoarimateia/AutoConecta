@@ -10,8 +10,8 @@
 
 | Item Verificado | Estado Observado | Impacto na Segurança |
 | :--- | :--- | :--- |
-| **Visibilidade e Pull Request ativo** | **Privado** (`git ls-remote origin "refs/pull/*"` confirma **PR `#1`** aberto em `https://github.com/hugoarimateia/AutoConecta/pull/1`). | Requer autenticação para leitura e revisão colaborativa. |
-| **Plano GitHub atual vs. GitHub Education** | Repositório privado em **GitHub Free** **não** dispõe de *Branch Protection Rules* obrigatórias nem *Required Reviewers* em Environments. A solicitação do **GitHub Student Developer Pack** (e-mail institucional UEPB da conta `hugoarimateia`) já foi enviada e aguarda aprovação. | Enquanto o plano estudantil (Pro) estiver pendente, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório contra colaboradores `Write`. |
+| **Visibilidade e Pull Requests** | **Privado** (`PR #1` integrado em `develop` via `7fc3bdc`; nova entrega V4.0 aberta na branch `feature/v4-design-system`). | Requer autenticação para leitura e revisão colaborativa. |
+| **Plano GitHub atual vs. GitHub Education** | Repositório privado atualmente em **GitHub Free**. A solicitação do **GitHub Student Developer Pack** (UEPB / `hugoarimateia`) foi **aprovada em 16/12/2026**, com previsão de liberação dos benefícios estudantis em **19/12/2026**. | Até a liberação efetiva dos recursos Pro, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório; `STAGING_DEPLOY_ENABLED` permanece `false`. |
 | **Decisão de segurança provisória** | Manter `.github/workflows/ci.yml` **sem secrets privilegiados**, manter `STAGING_DEPLOY_ENABLED=false` e preservar deploys remotos sob controle manual do proprietário até a aprovação do GitHub Student Developer Pack e revisão das proteções. | Garante zero exposição de credenciais administrativas de staging ou produção através de PRs. |
 
 ---

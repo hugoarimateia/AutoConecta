@@ -1,15 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { DemoMap } from '../../components/DemoMap';
+import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { MapPinIcon, SlidersIcon, StarIcon } from '../../components/Icons';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Drawer,
+  FilterChip,
+  FormField,
+  Input,
+  SearchBar,
+  Select,
+} from '../../components/ui';
 import { instructorService } from '../../services/instructor.service';
 import { InstructorCard } from '../../types';
-import { DIAS_SEMANA, formatCurrency, getInitials } from '../../utils/format';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
-import { MapPinIcon, StarIcon } from '../../components/Icons';
+import { DIAS_SEMANA, formatCurrency } from '../../utils/format';
 
 export function SearchInstructorsPage() {
   const [searchParams] = useSearchParams();
-
   const [q, setQ] = useState(searchParams.get('q') || '');
   const [municipio, setMunicipio] = useState('');
   const [uf, setUf] = useState('');
@@ -20,42 +32,54 @@ export function SearchInstructorsPage() {
   const [ordenar, setOrdenar] = useState('nota_desc');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   const [instructors, setInstructors] = useState<InstructorCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchResults = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await instructorService.search({
-        q,
-        municipio,
-        uf,
-        precoMax,
-        notaMin,
-        cambio,
-        diaSemana,
-        ordenar,
-        lat: coords?.lat,
-        lng: coords?.lng,
-      });
-      setInstructors(res.instrutores);
-    } catch {
-      setError('Erro ao consultar instrutores disponíveis.');
-    } finally {
-      setLoading(false);
-    }
-  }, [q, municipio, uf, precoMax, notaMin, cambio, diaSemana, ordenar, coords]);
+  const runSearch = useCallback(
+    async (override?: {
+      q?: string;
+      municipio?: string;
+      uf?: string;
+      precoMax?: string;
+      notaMin?: string;
+      cambio?: string;
+      diaSemana?: string;
+      ordenar?: string;
+      coords?: { lat: number; lng: number } | null;
+    }) => {
+      setLoading(true);
+      setError(null);
+      const nextCoords = override && 'coords' in override ? override.coords : coords;
+      try {
+        const res = await instructorService.search({
+          q: override?.q ?? q,
+          municipio: override?.municipio ?? municipio,
+          uf: override?.uf ?? uf,
+          precoMax: override?.precoMax ?? precoMax,
+          notaMin: override?.notaMin ?? notaMin,
+          cambio: override?.cambio ?? cambio,
+          diaSemana: override?.diaSemana ?? diaSemana,
+          ordenar: override?.ordenar ?? ordenar,
+          lat: nextCoords?.lat,
+          lng: nextCoords?.lng,
+        });
+        setInstructors(res.instrutores);
+      } catch {
+        setError('Erro ao pesquisar instrutores.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [q, municipio, uf, precoMax, notaMin, cambio, diaSemana, ordenar, coords]
+  );
 
   useEffect(() => {
-    fetchResults();
-  }, [fetchResults]);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    fetchResults();
-  }
+    runSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function clearFilters() {
     setQ('');
@@ -66,14 +90,94 @@ export function SearchInstructorsPage() {
     setCambio('');
     setDiaSemana('');
     setOrdenar('nota_desc');
-  }
-
-  function requestGeo() {
-    if (!('geolocation' in navigator)) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    setCoords(null);
+    setFiltersOpen(false);
+    runSearch({
+      q: '',
+      municipio: '',
+      uf: '',
+      precoMax: '',
+      notaMin: '',
+      cambio: '',
+      diaSemana: '',
+      ordenar: 'nota_desc',
+      coords: null,
     });
   }
+
+  function applyBrowserLocation() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      setCoords(next);
+      runSearch({ coords: next });
+    });
+  }
+
+  const activeChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; remove: () => void }> = [];
+    if (municipio.trim()) {
+      chips.push({
+        key: 'mun',
+        label: `Município: ${municipio}`,
+        remove: () => {
+          setMunicipio('');
+          runSearch({ municipio: '' });
+        },
+      });
+    }
+    if (uf.trim()) {
+      chips.push({
+        key: 'uf',
+        label: `UF: ${uf}`,
+        remove: () => {
+          setUf('');
+          runSearch({ uf: '' });
+        },
+      });
+    }
+    if (precoMax) {
+      chips.push({
+        key: 'preco',
+        label: `Até R$ ${precoMax}/h`,
+        remove: () => {
+          setPrecoMax('');
+          runSearch({ precoMax: '' });
+        },
+      });
+    }
+    if (notaMin) {
+      chips.push({
+        key: 'nota',
+        label: `Nota ≥ ${notaMin}`,
+        remove: () => {
+          setNotaMin('');
+          runSearch({ notaMin: '' });
+        },
+      });
+    }
+    if (cambio) {
+      chips.push({
+        key: 'cambio',
+        label: cambio === 'AUTOMATICO' ? 'Câmbio Automático' : 'Câmbio Manual',
+        remove: () => {
+          setCambio('');
+          runSearch({ cambio: '' });
+        },
+      });
+    }
+    if (diaSemana) {
+      chips.push({
+        key: 'dia',
+        label: `Dia: ${DIAS_SEMANA[Number(diaSemana)] || diaSemana}`,
+        remove: () => {
+          setDiaSemana('');
+          runSearch({ diaSemana: '' });
+        },
+      });
+    }
+    return chips;
+  }, [municipio, uf, precoMax, notaMin, cambio, diaSemana, runSearch]);
 
   return (
     <AppShell sectionTitle="Buscar instrutores">
@@ -82,136 +186,64 @@ export function SearchInstructorsPage() {
           <div>
             <h1>Buscar instrutores</h1>
             <p className="muted" style={{ marginTop: 4 }}>
-              Somente profissionais aprovados e com autorização válida são exibidos (RN01).
+              Somente instrutores aprovados e com autorização vigente são exibidos (RN01).
             </p>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={requestGeo}>
-            <MapPinIcon /> {coords ? 'Localização ativa' : 'Calcular distância aproximada'}
-          </button>
+          <div className="row">
+            <Button
+              variant={showMap ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => setShowMap((v) => !v)}
+            >
+              <MapPinIcon />
+              <span>{showMap ? 'Ocultar mapa' : 'Ver mapa esquemático'}</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={applyBrowserLocation}>
+              Ordenar por proximidade
+            </Button>
+          </div>
         </div>
 
-        <search>
-          <form onSubmit={handleSubmit} className="panel stack">
-            <div className="grid g4">
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-q">
-                  Nome ou região
-                </label>
-                <input
-                  id="f-q"
-                  type="search"
-                  placeholder="Ex.: Carlos, Centro..."
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </div>
+        <search className="ac-card stack-sm">
+          <SearchBar
+            value={q}
+            onChange={setQ}
+            onSubmit={(e) => {
+              e.preventDefault();
+              runSearch();
+            }}
+            label="Pesquisar instrutores"
+            placeholder="Nome, município ou bairro de atendimento..."
+            submitLabel="Buscar"
+            extraActions={
+              <Button
+                variant="outline"
+                onClick={() => setFiltersOpen(true)}
+                aria-expanded={filtersOpen}
+                aria-controls="search-filters-drawer"
+              >
+                <SlidersIcon />
+                <span>Filtros{activeChips.length > 0 ? ` (${activeChips.length})` : ''}</span>
+              </Button>
+            }
+          />
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-mun">
-                  Município
-                </label>
-                <input
-                  id="f-mun"
-                  type="text"
-                  placeholder="Ex.: Patos, Campina Grande"
-                  value={municipio}
-                  onChange={(e) => setMunicipio(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-uf">
-                  UF
-                </label>
-                <input
-                  id="f-uf"
-                  type="text"
-                  maxLength={2}
-                  placeholder="PB"
-                  value={uf}
-                  onChange={(e) => setUf(e.target.value.toUpperCase())}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-cambio">
-                  Câmbio
-                </label>
-                <select id="f-cambio" value={cambio} onChange={(e) => setCambio(e.target.value)}>
-                  <option value="">Todos</option>
-                  <option value="MANUAL">Manual</option>
-                  <option value="AUTOMATICO">Automático</option>
-                </select>
-              </div>
+          <div className="row between" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 6 }}>
+              {activeChips.map((chip) => (
+                <FilterChip key={chip.key} label={chip.label} onRemove={chip.remove} />
+              ))}
+              {activeChips.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  Limpar todos
+                </Button>
+              )}
             </div>
-
-            <div className="grid g4">
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-preco">
-                  Preço máximo (R$/h)
-                </label>
-                <input
-                  id="f-preco"
-                  type="number"
-                  min={20}
-                  max={500}
-                  placeholder="Ex.: 90"
-                  value={precoMax}
-                  onChange={(e) => setPrecoMax(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-nota">
-                  Nota mínima
-                </label>
-                <select id="f-nota" value={notaMin} onChange={(e) => setNotaMin(e.target.value)}>
-                  <option value="">Qualquer nota</option>
-                  <option value="4.5">4,5 ou mais</option>
-                  <option value="4">4,0 ou mais</option>
-                  <option value="3">3,0 ou mais</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-dia">
-                  Disponibilidade (dia)
-                </label>
-                <select id="f-dia" value={diaSemana} onChange={(e) => setDiaSemana(e.target.value)}>
-                  <option value="">Qualquer dia</option>
-                  {DIAS_SEMANA.map((label, idx) => (
-                    <option key={label} value={String(idx)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="f-ord">
-                  Ordenar por
-                </label>
-                <select id="f-ord" value={ordenar} onChange={(e) => setOrdenar(e.target.value)}>
-                  <option value="nota_desc">Melhor avaliação</option>
-                  <option value="preco_asc">Menor preço</option>
-                  <option value="preco_desc">Maior preço</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="row">
-              <button type="submit" className="btn">
-                Aplicar filtros
-              </button>
-              <button type="button" className="btn btn-outline" onClick={clearFilters}>
-                Limpar filtros
-              </button>
-              <span className="muted" style={{ fontSize: 12.5 }}>
-                {instructors.length} resultado(s) encontrado(s)
-              </span>
-            </div>
-          </form>
+            <small>{instructors.length} instrutor(es) encontrado(s)</small>
+          </div>
         </search>
+
+        {showMap && instructors.length > 0 && <DemoMap instructors={instructors} />}
 
         <ErrorBanner message={error} />
 
@@ -220,24 +252,24 @@ export function SearchInstructorsPage() {
         ) : instructors.length === 0 ? (
           <EmptyState
             title="Nenhum instrutor encontrado"
-            description="Tente ajustar o município, preço máximo, tipo de câmbio ou dia da semana."
+            description="Ajuste o termo de busca ou remova alguns filtros aplicados."
             action={
-              <button type="button" className="btn btn-outline" onClick={clearFilters}>
+              <Button variant="outline" onClick={clearFilters}>
                 Limpar filtros
-              </button>
+              </Button>
             }
           />
         ) : (
           <div className="grid g2">
             {instructors.map((inst) => (
-              <article key={inst.id} className="panel stack-sm">
+              <Card key={inst.id} interactive className="stack-sm">
                 <div className="row between" style={{ alignItems: 'flex-start' }}>
                   <div className="row">
-                    <span className="avatar">{getInitials(inst.nome)}</span>
+                    <Avatar name={inst.nome} />
                     <div>
                       <h2 style={{ fontSize: '1.05rem' }}>{inst.nome}</h2>
                       <small>
-                        {inst.municipio} – {inst.uf} • {inst.regiao_atuacao}
+                        {inst.municipio} – {inst.uf} · {inst.regiao_atuacao}
                       </small>
                     </div>
                   </div>
@@ -256,27 +288,28 @@ export function SearchInstructorsPage() {
                 )}
 
                 <div className="row" style={{ gap: 6 }}>
-                  <span className="chip ok">Perfil verificado</span>
-                  <span className="chip">
-                    <StarIcon className="ico" filled />{' '}
+                  <Badge tone="success">Perfil verificado</Badge>
+                  <Badge tone="neutral">
+                    <StarIcon filled />{' '}
                     {inst.nota_media > 0 ? `${inst.nota_media.toFixed(1)} (${inst.total_avaliacoes})` : 'Sem avaliações'}
-                  </span>
+                  </Badge>
                   {inst.cambios.map((c) => (
-                    <span key={c} className="chip gray">
+                    <Badge key={c} tone="neutral">
                       {c === 'AUTOMATICO' ? 'Automático' : 'Manual'}
-                    </span>
+                    </Badge>
                   ))}
                   {Boolean(inst.atende_sem_veiculo) && (
-                    <span className="chip gray">Atende no veículo do aluno</span>
+                    <Badge tone="neutral">Atende no veículo do aluno</Badge>
                   )}
                   {inst.distancia_km !== null && (
-                    <span className="chip gray">~{inst.distancia_km} km</span>
+                    <Badge tone="info">~{inst.distancia_km} km</Badge>
                   )}
                 </div>
 
                 {inst.veiculos_resumo && <small>Veículos: {inst.veiculos_resumo}</small>}
 
                 <div className="line" />
+
                 <div className="row between">
                   <small>{inst.total_horarios} janelas semanais configuradas</small>
                   <div className="row" style={{ gap: 8 }}>
@@ -288,10 +321,107 @@ export function SearchInstructorsPage() {
                     </Link>
                   </div>
                 </div>
-              </article>
+              </Card>
             ))}
           </div>
         )}
+
+        <Drawer
+          id="search-filters-drawer"
+          open={filtersOpen}
+          title="Filtros de busca"
+          side="right"
+          onClose={() => setFiltersOpen(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setFiltersOpen(false);
+              runSearch();
+            }}
+            className="stack"
+          >
+            <div className="grid g2">
+              <FormField id="f-mun" label="Município">
+                <Input
+                  id="f-mun"
+                  type="text"
+                  placeholder="Ex.: Patos"
+                  value={municipio}
+                  onChange={(e) => setMunicipio(e.target.value)}
+                />
+              </FormField>
+
+              <FormField id="f-uf" label="UF">
+                <Input
+                  id="f-uf"
+                  type="text"
+                  maxLength={2}
+                  placeholder="PB"
+                  value={uf}
+                  onChange={(e) => setUf(e.target.value.toUpperCase())}
+                />
+              </FormField>
+            </div>
+
+            <div className="grid g2">
+              <FormField id="f-preco" label="Preço máximo (R$/h)">
+                <Input
+                  id="f-preco"
+                  type="number"
+                  min={20}
+                  max={1000}
+                  placeholder="Ex.: 95"
+                  value={precoMax}
+                  onChange={(e) => setPrecoMax(e.target.value)}
+                />
+              </FormField>
+
+              <FormField id="f-nota" label="Avaliação mínima">
+                <Select id="f-nota" value={notaMin} onChange={(e) => setNotaMin(e.target.value)}>
+                  <option value="">Qualquer nota</option>
+                  <option value="4.5">4,5 ou mais</option>
+                  <option value="4.0">4,0 ou mais</option>
+                  <option value="3.5">3,5 ou mais</option>
+                </Select>
+              </FormField>
+            </div>
+
+            <FormField id="f-cambio" label="Tipo de câmbio">
+              <Select id="f-cambio" value={cambio} onChange={(e) => setCambio(e.target.value)}>
+                <option value="">Qualquer câmbio</option>
+                <option value="MANUAL">Manual</option>
+                <option value="AUTOMATICO">Automático</option>
+              </Select>
+            </FormField>
+
+            <FormField id="f-dia" label="Dia da semana">
+              <Select id="f-dia" value={diaSemana} onChange={(e) => setDiaSemana(e.target.value)}>
+                <option value="">Qualquer dia</option>
+                {DIAS_SEMANA.map((label, idx) => (
+                  <option key={label} value={String(idx)}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+
+            <FormField id="f-ord" label="Ordenar por">
+              <Select id="f-ord" value={ordenar} onChange={(e) => setOrdenar(e.target.value)}>
+                <option value="nota_desc">Melhor avaliação</option>
+                <option value="preco_asc">Menor preço</option>
+                <option value="preco_desc">Maior preço</option>
+              </Select>
+            </FormField>
+
+            <div className="row between" style={{ paddingTop: 8 }}>
+              <Button type="button" variant="outline" onClick={clearFilters}>
+                Limpar filtros
+              </Button>
+              <Button type="submit">Aplicar filtros</Button>
+            </div>
+          </form>
+        </Drawer>
       </div>
     </AppShell>
   );

@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { useAuth } from '../../contexts/AuthContext';
-import { instructorService } from '../../services/instructor.service';
-import { bookingService } from '../../services/booking.service';
-import { Booking, InstructorCard } from '../../types';
-import { formatCurrency, formatDateTime, getInitials, LABELS_SERVICO } from '../../utils/format';
-import { DemoMap } from '../../components/DemoMap';
-import { StatusBadge } from '../../components/StatusBadge';
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
-import { MapPinIcon, SearchIcon, StarIcon } from '../../components/Icons';
+import { CalendarIcon, DocumentIcon, MapPinIcon, SearchIcon, StarIcon } from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Avatar, Badge, Button, Card, DashboardStat, SearchBar } from '../../components/ui';
+import { useAuth } from '../../contexts/AuthContext';
+import { bookingService } from '../../services/booking.service';
+import { instructorService } from '../../services/instructor.service';
+import { Booking, InstructorCard } from '../../types';
+import { formatCurrency, formatDateTime, LABELS_OBJETIVO, LABELS_SERVICO } from '../../utils/format';
 
 export function CandidateHomePage() {
   const { user } = useAuth();
@@ -23,219 +23,216 @@ export function CandidateHomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadData(lat?: number, lng?: number) {
-    setLoading(true);
-    setError(null);
-    try {
-      const [instRes, bookRes] = await Promise.all([
-        instructorService.search({ ordenar: 'nota_desc', lat, lng }),
-        bookingService.list(),
-      ]);
-      setInstructors(instRes.instrutores);
-      setBookings(bookRes.agendamentos);
-    } catch {
-      setError('Não foi possível carregar os dados iniciais.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    loadData();
-  }, []);
+    async function load() {
+      setLoading(true);
+      try {
+        const [instRes, bookRes] = await Promise.all([
+          instructorService.search({
+            ordenar: 'nota_desc',
+            lat: coords?.lat,
+            lng: coords?.lng,
+          }),
+          bookingService.list(),
+        ]);
+        setInstructors(instRes.instrutores);
+        setBookings(bookRes.agendamentos);
+        setError(null);
+      } catch {
+        setError('Não foi possível carregar sua tela inicial.');
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [coords]);
 
   function handleQuickSearch(e: React.FormEvent) {
     e.preventDefault();
     navigate(`/candidato/buscar?q=${encodeURIComponent(quickQuery.trim())}`);
   }
 
-  function handleUseGeolocation() {
-    if (!('geolocation' in navigator)) {
-      setGeoMsg('Geolocalização não suportada pelo navegador. Utilize a busca manual.');
+  function requestBrowserLocation() {
+    if (!navigator.geolocation) {
+      setGeoMsg('Geolocalização não suportada neste navegador.');
       return;
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setCoords(next);
-        setGeoMsg('Localização do navegador ativada para cálculo aproximado de distância.');
-        loadData(next.lat, next.lng);
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGeoMsg('Localização aplicada para estimar distâncias aproximadas.');
       },
       () => {
-        setGeoMsg('Permissão de localização recusada. A busca manual continua funcionando normalmente.');
+        setGeoMsg('Permissão de localização recusada. Exibindo todos os municípios.');
       }
     );
   }
 
-  const nextConfirmed = bookings.find((b) => b.status === 'CONFIRMADO');
+  const nextConfirmed = bookings.find(
+    (b) => b.status === 'CONFIRMADO' || b.status === 'SOLICITADO'
+  );
   const completedCount = bookings.filter((b) => b.status === 'CONCLUIDO').length;
-  const pendingReschedule = bookings.filter((b) => b.status === 'REAGENDAMENTO_PROPOSTO').length;
+  const activeCount = bookings.filter((b) =>
+    ['SOLICITADO', 'CONFIRMADO', 'REAGENDAMENTO_PROPOSTO'].includes(b.status)
+  ).length;
 
   return (
-    <AppShell sectionTitle="Início">
-      <div className="stack">
-        <div className="row between">
-          <div>
-            <h1>Olá, {user?.nome.split(' ')[0]}!</h1>
-            <p className="muted" style={{ marginTop: 4 }}>
-              Encontre instrutores verificados próximos de você em {user?.municipio} – {user?.uf}.
-            </p>
+    <AppShell sectionTitle="Início do candidato">
+      <div className="stack-lg">
+        <Card elevated className="stack">
+          <div className="row between" style={{ alignItems: 'flex-start' }}>
+            <div className="stack-sm">
+              <div className="eyebrow yellow">Painel do Candidato</div>
+              <h1>Olá, {user?.nome?.split(' ')[0]}!</h1>
+              <p className="muted">
+                {user?.objetivo ? LABELS_OBJETIVO[user.objetivo] || user.objetivo : 'Formação prática'}
+                {' · '}Categoria {user?.categoria || 'B'}
+                {' · '}
+                {user?.municipio} – {user?.uf}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={requestBrowserLocation}>
+              <MapPinIcon />
+              <span>Usar localização</span>
+            </Button>
           </div>
-          <Link to="/candidato/buscar" className="btn">
-            <SearchIcon /> Buscar instrutores
-          </Link>
-        </div>
 
-        <search>
-          <form onSubmit={handleQuickSearch} className="row-nowrap">
-            <label htmlFor="home-search" className="visually-hidden">
-              Buscar instrutor por nome, município ou região
-            </label>
-            <input
-              id="home-search"
-              type="search"
-              placeholder="Buscar por nome, município ou bairro..."
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-            />
-            <button type="submit" className="btn">
-              Pesquisar
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={handleUseGeolocation}
-              title="Usar localização do navegador"
-            >
-              <MapPinIcon /> Próximos
-            </button>
-          </form>
-        </search>
+          <SearchBar
+            value={quickQuery}
+            onChange={setQuickQuery}
+            onSubmit={handleQuickSearch}
+            label="Pesquisar instrutor por nome, município ou região"
+            placeholder="Busque por nome, município ou região de atuação..."
+            submitLabel="Buscar"
+          />
 
-        {geoMsg && <small className="yellow">{geoMsg}</small>}
+          {geoMsg && <small>{geoMsg}</small>}
+        </Card>
+
         <ErrorBanner message={error} />
 
         {loading ? (
-          <LoadingState message="Carregando instrutores e resumo das aulas..." />
+          <LoadingState message="Carregando aulas e recomendações..." />
         ) : (
           <>
             <div className="grid g3">
-              <div className="panel">
-                <div className="muted">Instrutores aptos</div>
-                <div className="metric">{instructors.length}</div>
-                <small>Aprovados e com autorização válida (RN01)</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Aulas concluídas</div>
-                <div className="metric">{completedCount}</div>
-                <small>
-                  <Link to="/candidato/progresso">Consultar relatórios internos</Link>
-                </small>
-              </div>
-              <div className="panel">
-                <div className="muted">Agendamentos ativos</div>
-                <div className="metric">
-                  {bookings.filter((b) => ['SOLICITADO', 'CONFIRMADO', 'REAGENDAMENTO_PROPOSTO'].includes(b.status)).length}
-                </div>
-                <small>
-                  {pendingReschedule > 0
-                    ? `${pendingReschedule} proposta(s) de reagendamento`
-                    : 'Acompanhe em Minhas aulas'}
-                </small>
-              </div>
+              <DashboardStat
+                label="Aulas ativas"
+                value={activeCount}
+                hint="Solicitadas ou confirmadas"
+                icon={<CalendarIcon />}
+                accent
+              />
+              <DashboardStat
+                label="Aulas concluídas"
+                value={completedCount}
+                hint="Com histórico registrado"
+                icon={<DocumentIcon />}
+              />
+              <DashboardStat
+                label="Instrutores validados"
+                value={instructors.length}
+                hint="Aptos na plataforma (RN01)"
+                icon={<SearchIcon />}
+              />
             </div>
 
-            <DemoMap instructors={instructors} userCoords={coords} />
-
             {nextConfirmed && (
-              <div className="panel">
+              <Card className="stack-sm" style={{ borderLeft: '4px solid var(--accent)' }}>
+                <div className="eyebrow yellow">Próximo compromisso</div>
                 <div className="row between">
-                  <div>
-                    <div className="eyebrow yellow">Próxima aula confirmada</div>
-                    <h2 style={{ marginTop: 4 }}>
+                  <div className="stack-sm" style={{ gap: 4 }}>
+                    <strong style={{ fontSize: '1.05rem' }}>
                       {LABELS_SERVICO[nextConfirmed.tipo_servico] || nextConfirmed.tipo_servico} com{' '}
                       {nextConfirmed.instrutor_nome}
-                    </h2>
+                    </strong>
                     <small>
-                      {formatDateTime(nextConfirmed.data_hora)} • {nextConfirmed.ponto_encontro}
+                      {formatDateTime(nextConfirmed.data_hora)} · {nextConfirmed.ponto_encontro}
                     </small>
                   </div>
                   <div className="row">
                     <StatusBadge status={nextConfirmed.status} />
-                    <Link
-                      to={`/candidato/mensagens?agendamento=${nextConfirmed.id}`}
-                      className="btn btn-outline btn-sm"
-                    >
-                      Abrir chat
-                    </Link>
+                    {(nextConfirmed.status === 'CONFIRMADO' || nextConfirmed.status === 'CONCLUIDO') && (
+                      <Link
+                        to={`/candidato/mensagens?agendamento=${nextConfirmed.id}`}
+                        className="btn btn-outline btn-sm"
+                      >
+                        Abrir chat
+                      </Link>
+                    )}
                     <Link to="/candidato/aulas" className="btn btn-sm">
                       Detalhes
                     </Link>
                   </div>
                 </div>
-              </div>
+              </Card>
             )}
 
-            <div className="row between section" style={{ marginBottom: 4 }}>
-              <h2>Instrutores recomendados</h2>
-              <Link to="/candidato/buscar" className="yellow" style={{ fontSize: 13, fontWeight: 700 }}>
-                Ver todos ›
-              </Link>
-            </div>
+            <section className="stack">
+              <div className="row between">
+                <h2>Instrutores recomendados</h2>
+                <Link to="/candidato/buscar" className="btn btn-ghost btn-sm">
+                  Ver todos ›
+                </Link>
+              </div>
 
-            {instructors.length === 0 ? (
-              <EmptyState
-                title="Nenhum instrutor disponível no momento"
-                description="Ainda não há instrutores aprovados com autorização válida."
-              />
-            ) : (
-              <div className="grid g2">
-                {instructors.slice(0, 4).map((inst) => (
-                  <article key={inst.id} className="panel">
-                    <div className="row between" style={{ alignItems: 'flex-start' }}>
-                      <div className="row">
-                        <span className="avatar">{getInitials(inst.nome)}</span>
-                        <div>
-                          <strong>{inst.nome}</strong>
-                          <div className="row" style={{ gap: 6, marginTop: 3 }}>
-                            <span className="yellow row" style={{ gap: 4, fontSize: 12.5 }}>
-                              <StarIcon className="ico" filled />{' '}
-                              {inst.nota_media > 0 ? inst.nota_media.toFixed(1) : 'Novo'}
-                            </span>
-                            <small>({inst.total_avaliacoes} avaliações)</small>
+              {instructors.length === 0 ? (
+                <EmptyState
+                  title="Nenhum instrutor disponível no momento"
+                  description="Ainda não há instrutores aprovados com autorização válida."
+                />
+              ) : (
+                <div className="grid g2">
+                  {instructors.slice(0, 4).map((inst) => (
+                    <Card key={inst.id} interactive className="stack-sm">
+                      <div className="row between" style={{ alignItems: 'flex-start' }}>
+                        <div className="row">
+                          <Avatar name={inst.nome} />
+                          <div>
+                            <strong>{inst.nome}</strong>
+                            <div className="row" style={{ gap: 6, marginTop: 2 }}>
+                              <span className="yellow row" style={{ gap: 4, fontSize: 12.5 }}>
+                                <StarIcon filled />{' '}
+                                {inst.nota_media > 0 ? inst.nota_media.toFixed(1) : 'Novo'}
+                              </span>
+                              <small>({inst.total_avaliacoes} avaliações)</small>
+                            </div>
+                            <small>
+                              {inst.municipio} – {inst.uf}
+                              {inst.distancia_km !== null ? ` · ~${inst.distancia_km} km` : ''}
+                            </small>
                           </div>
-                          <small>
-                            {inst.municipio} – {inst.uf}
-                            {inst.distancia_km !== null ? ` • ~${inst.distancia_km} km` : ''}
-                          </small>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <strong className="number" style={{ fontSize: 17 }}>
+                            {formatCurrency(inst.preco_hora)}
+                          </strong>
+                          <br />
+                          <small>por hora</small>
                         </div>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <strong className="number" style={{ fontSize: 16 }}>
-                          {formatCurrency(inst.preco_hora)}
-                        </strong>
-                        <br />
-                        <small>por hora</small>
+
+                      <div className="line" />
+
+                      <div className="row between">
+                        <div className="row" style={{ gap: 6 }}>
+                          <Badge tone="success">Verificado</Badge>
+                          {inst.cambios.map((c) => (
+                            <Badge key={c} tone="neutral">
+                              {c === 'AUTOMATICO' ? 'Automático' : 'Manual'}
+                            </Badge>
+                          ))}
+                        </div>
+                        <Link to={`/candidato/instrutores/${inst.id}`} className="btn btn-sm">
+                          Ver perfil
+                        </Link>
                       </div>
-                    </div>
-                    <div className="line" />
-                    <div className="row between">
-                      <div className="row" style={{ gap: 6 }}>
-                        <span className="chip ok">Verificado</span>
-                        {inst.cambios.map((c) => (
-                          <span key={c} className="chip gray">
-                            {c === 'AUTOMATICO' ? 'Automático' : 'Manual'}
-                          </span>
-                        ))}
-                      </div>
-                      <Link to={`/candidato/instrutores/${inst.id}`} className="btn btn-sm">
-                        Ver perfil ›
-                      </Link>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>

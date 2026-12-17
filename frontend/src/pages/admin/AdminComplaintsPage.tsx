@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { adminService } from '../../services/admin.service';
-import { ComplaintItem } from '../../types';
-import { ApiError } from '../../services/api';
-import { formatDateTime } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { Modal } from '../../components/Modal';
 import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Modal } from '../../components/Modal';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Select } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
+import { adminService } from '../../services/admin.service';
+import { ApiError } from '../../services/api';
+import { ComplaintItem } from '../../types';
+import { formatDateTime } from '../../utils/format';
 
 export function AdminComplaintsPage() {
+  const { pushToast } = useToast();
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [selected, setSelected] = useState<ComplaintItem | null>(null);
@@ -54,7 +57,9 @@ export function AdminComplaintsPage() {
         status: nextStatus,
         justificativa_admin: justificativa.trim(),
       });
-      setSuccess(`Ocorrência #D-${String(selected.id).padStart(3, '0')} atualizada e auditada.`);
+      const msg = `Ocorrência #D-${String(selected.id).padStart(3, '0')} atualizada e auditada.`;
+      setSuccess(msg);
+      pushToast('Parecer registrado na auditoria!', 'success');
       setSelected(null);
       await load();
     } catch (err) {
@@ -75,25 +80,26 @@ export function AdminComplaintsPage() {
               (US16).
             </p>
           </div>
-          <select
-            aria-label="Filtrar denúncias"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: 200 }}
-          >
-            <option value="">Todos os estados</option>
-            <option value="ABERTA">Aberta</option>
-            <option value="EM_ANALISE">Em análise</option>
-            <option value="RESOLVIDA">Resolvida</option>
-            <option value="ARQUIVADA">Arquivada</option>
-          </select>
+          <div style={{ width: 200, maxWidth: '100%' }}>
+            <Select
+              aria-label="Filtrar denúncias"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">Todos os estados</option>
+              <option value="ABERTA">Aberta</option>
+              <option value="EM_ANALISE">Em análise</option>
+              <option value="RESOLVIDA">Resolvida</option>
+              <option value="ARQUIVADA">Arquivada</option>
+            </Select>
+          </div>
         </div>
 
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
 
         {loading ? (
-          <LoadingState message="Carregando ocorrências..." />
+          <LoadingState message="Carregando denúncias..." />
         ) : complaints.length === 0 ? (
           <EmptyState
             title="Nenhuma ocorrência encontrada"
@@ -102,23 +108,23 @@ export function AdminComplaintsPage() {
         ) : (
           <div className="stack">
             {complaints.map((c) => (
-              <article key={c.id} className="panel stack-sm">
+              <Card key={c.id} className="stack-sm">
                 <div className="row between">
                   <div className="row" style={{ gap: 8 }}>
                     <strong>
-                      #D-{String(c.id).padStart(3, '0')} • {c.motivo}
+                      #D-{String(c.id).padStart(3, '0')} · {c.motivo}
                     </strong>
                     <StatusBadge status={c.status} />
                   </div>
-                  <button type="button" className="btn btn-sm" onClick={() => openModal(c)}>
+                  <Button size="sm" onClick={() => openModal(c)}>
                     Analisar ocorrência
-                  </button>
+                  </Button>
                 </div>
                 <p className="muted">{c.descricao}</p>
                 <small>
                   Autor: <strong>{c.autor_nome}</strong> ({c.autor_perfil})
-                  {c.denunciado_nome ? ` • Envolvido: ${c.denunciado_nome}` : ''}
-                  {c.agendamento_id ? ` • Aula #${c.agendamento_id}` : ''} •{' '}
+                  {c.denunciado_nome ? ` · Envolvido: ${c.denunciado_nome}` : ''}
+                  {c.agendamento_id ? ` · Aula #${c.agendamento_id}` : ''} ·{' '}
                   {formatDateTime(c.criado_em)}
                 </small>
                 {c.justificativa_admin && (
@@ -127,7 +133,7 @@ export function AdminComplaintsPage() {
                     {c.justificativa_admin}
                   </div>
                 )}
-              </article>
+              </Card>
             ))}
           </div>
         )}
@@ -138,11 +144,8 @@ export function AdminComplaintsPage() {
           onClose={() => setSelected(null)}
         >
           <form onSubmit={handleSave} className="stack">
-            <div className="form-group">
-              <label className="form-label" htmlFor="dc-st">
-                Novo status *
-              </label>
-              <select
+            <FormField id="dc-st" label="Novo status" required>
+              <Select
                 id="dc-st"
                 value={nextStatus}
                 onChange={(e) => setNextStatus(e.target.value)}
@@ -151,13 +154,10 @@ export function AdminComplaintsPage() {
                 <option value="EM_ANALISE">Em análise</option>
                 <option value="RESOLVIDA">Resolvida</option>
                 <option value="ARQUIVADA">Arquivada</option>
-              </select>
-            </div>
+              </Select>
+            </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="dc-just">
-                Justificativa administrativa *
-              </label>
+            <FormField id="dc-just" label="Justificativa administrativa" required>
               <textarea
                 id="dc-just"
                 required
@@ -165,15 +165,15 @@ export function AdminComplaintsPage() {
                 value={justificativa}
                 onChange={(e) => setJustificativa(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <div className="row">
-              <button type="submit" className="btn" disabled={saving}>
-                {saving ? 'Salvando...' : 'Salvar parecer'}
-              </button>
-              <button type="button" className="btn btn-outline" onClick={() => setSelected(null)}>
+            <div className="row between">
+              <Button variant="outline" onClick={() => setSelected(null)}>
                 Cancelar
-              </button>
+              </Button>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Salvando...' : 'Salvar parecer'}
+              </Button>
             </div>
           </form>
         </Modal>

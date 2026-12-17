@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { ApiError } from '../services/api';
 import { bookingService } from '../services/booking.service';
 import { Booking, MessageItem } from '../types';
-import { useAuth } from '../contexts/AuthContext';
-import { ApiError } from '../services/api';
 import { formatDateTime } from '../utils/format';
 import { EmptyState, ErrorBanner, LoadingState } from './Feedback';
 import { StatusBadge } from './StatusBadge';
+import { Avatar, Button, Card } from './ui';
 
 export function BookingChatView() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialId = Number(searchParams.get('agendamento') || 0);
 
@@ -90,6 +93,7 @@ export function BookingChatView() {
       await bookingService.sendMessage(selectedId, text.trim());
       setText('');
       await loadMessages(selectedId, true);
+      pushToast('Mensagem enviada.', 'success');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao enviar mensagem.');
     } finally {
@@ -118,47 +122,52 @@ export function BookingChatView() {
   return (
     <div className="stack">
       <div className="note">
-        US15 / RN05: Comunicação privada vinculada a agendamentos confirmados ou concluídos. O
-        histórico permanece consultável após a conclusão, com atualização automática a cada 5s.
+        US15 / RN05: Comunicação vinculada a agendamentos confirmados ou concluídos. As mensagens
+        atualizam automaticamente a cada 5s com a aba em foco.
       </div>
 
       <ErrorBanner message={error} />
 
-      <div className="grid" style={{ gridTemplateColumns: 'minmax(240px, 320px) minmax(0, 1fr)' }}>
-        <div className="panel stack-sm">
+      <div className="grid g-asym">
+        <Card className="stack-sm">
           <h3>Conversas autorizadas</h3>
-          {bookings.map((b) => {
-            const otherName = user?.perfil === 'CANDIDATO' ? b.instrutor_nome : b.candidato_nome;
-            const active = b.id === selectedId;
-            return (
-              <button
-                key={b.id}
-                type="button"
-                className="panel-compact"
-                onClick={() => handleSelect(b.id)}
-                style={{
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  borderColor: active ? 'var(--accent)' : undefined,
-                  background: active ? '#25231b' : undefined,
-                  color: 'inherit',
-                }}
-              >
-                <div className="row between" style={{ gap: 6 }}>
-                  <strong>{otherName}</strong>
-                  <StatusBadge status={b.status} />
-                </div>
-                <small>
-                  Aula #{b.id} • {formatDateTime(b.data_hora)}
-                </small>
-              </button>
-            );
-          })}
-        </div>
+          <div className="stack-sm">
+            {bookings.map((b) => {
+              const otherName = user?.perfil === 'CANDIDATO' ? b.instrutor_nome : b.candidato_nome;
+              const active = b.id === selectedId;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => handleSelect(b.id)}
+                  className="ac-card interactive stack-sm"
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    width: '100%',
+                    borderColor: active ? 'var(--accent)' : undefined,
+                    background: active ? 'var(--accent-soft-bg)' : undefined,
+                  }}
+                >
+                  <div className="row between" style={{ gap: 8 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <Avatar name={otherName} />
+                      <strong>{otherName}</strong>
+                    </div>
+                    <StatusBadge status={b.status} />
+                  </div>
+                  <small>
+                    Aula #{b.id} · {formatDateTime(b.data_hora)}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
 
-        <div className="panel stack">
+        <Card className="stack">
           {activeBooking && (
-            <div className="row between">
+            <div className="row between" style={{ paddingBottom: 10, borderBottom: '1px solid var(--border-subtle)' }}>
               <div>
                 <h2>
                   {user?.perfil === 'CANDIDATO'
@@ -166,7 +175,7 @@ export function BookingChatView() {
                     : activeBooking.candidato_nome}
                 </h2>
                 <small>
-                  Aula #{activeBooking.id} • {formatDateTime(activeBooking.data_hora)} •{' '}
+                  Aula #{activeBooking.id} · {formatDateTime(activeBooking.data_hora)} ·{' '}
                   {activeBooking.ponto_encontro}
                 </small>
               </div>
@@ -186,12 +195,12 @@ export function BookingChatView() {
                 messages.map((m) => {
                   const isMe = m.remetente_id === user?.id;
                   return (
-                    <div key={m.id} className={`msg-bubble${isMe ? ' me' : ''}`}>
-                      <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 3 }}>
+                    <div key={m.id} className={`msg ${isMe ? 'me' : ''}`}>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 3 }}>
                         {isMe ? 'Você' : m.remetente_nome}
                       </div>
                       <div>{m.conteudo}</div>
-                      <small style={{ display: 'block', marginTop: 4, fontSize: 10.5 }}>
+                      <small style={{ display: 'block', marginTop: 4, fontSize: 11 }}>
                         {formatDateTime(m.data_envio)}
                       </small>
                     </div>
@@ -219,11 +228,11 @@ export function BookingChatView() {
               maxLength={1500}
               required
             />
-            <button type="submit" className="btn" disabled={sending || !text.trim()}>
+            <Button type="submit" loading={sending} disabled={!text.trim()}>
               {sending ? 'Enviando...' : 'Enviar'}
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
       </div>
     </div>
   );

@@ -23,28 +23,28 @@ Antes de editar o primeiro componente visual, validar ao extrair o ZIP de identi
 
 | ID | Entrega | Achado Origem | Arquivos-Alvo (`frontend/src/`) | Critério de Aceite |
 | :-: | :--- | :---: | :--- | :--- |
-| **V4-01** | **Design Tokens WCAG AA** | `UX-05` | `styles/tokens.css`, `styles/global.css` | Elevação de `--text-muted` para contraste `>= 4.5:1` sobre `--bg-panel`, escala tipográfica fechada, tokens semânticos de superfície, foco visível de alto contraste. |
-| **V4-02** | **Biblioteca Base de Primitivas UI** | `UX-09` | `components/ui/` (`Button`, `Card`, `Input`, `Select`, `Badge`, `Toast`) | Eliminar gradualmente `style={{ ... }}` inline repetidos e padronizar estados (`hover`, `focus-visible`, `disabled`, `loading`). |
-| **V4-03** | **Menu Mobile/Tablet Completo (`AppShell` Drawer)** | `UX-01` (**Crítico**) | `components/AppShell.tsx`, `styles/global.css` | Em viewports `<= 860px`, botão acessível ("Menu" / "Mais" com `aria-expanded` e suporte Esc/light-dismiss) dando acesso a **100% das rotas** de Candidato (9), Instrutor (9) e Admin (7). |
-| **V4-04** | **Grid Responsivo para Tablet (`640px–960px`)** | `UX-03` (**Alta**) | `styles/global.css` | Manter grid de `2` colunas em KPIs e cards na faixa Tablet (`768×1024`), evitando colapso prematuro para `1` coluna vertical única. |
-| **V4-05** | **Identidade Visual & Logotipo Sem Fundo Opaco** | `UX-06` | `assets/*`, `pages/auth/LoginPage.tsx`, `RegisterPage.tsx`, `AppShell.tsx`, `index.html` | Logotipo transparente integrado ao card escuro sem retângulo contrastante + aplicação da nova identidade do ZIP. |
+| **V4-01** | **Design Tokens WCAG AA** | `UX-05` | `styles/tokens.css`, `styles/global.css` | **CONCLUÍDO** — Temas Light/Dark persistentes, escala base 4px, foco alto contraste (`765500`/`#FFC400`), `Plus Jakarta Sans`. |
+| **V4-02** | **Biblioteca Base de Primitivas UI** | `UX-09` | `components/ui/` (17 módulos) | **CONCLUÍDO** — `Button`, `Card`, `DashboardStat`, `FormControls`, `Badge`, `Drawer`, `DataTable`, `Stepper`, `Tabs`, `ThemeSwitcher`, etc. |
+| **V4-03** | **Menu Mobile/Tablet Completo (`AppShell` Drawer)** | `UX-01` (**Crítico**) | `components/AppShell.tsx`, `styles/global.css` | **CONCLUÍDO** — Botão de menu + `Mais` abrindo `#app-nav-drawer` (`<dialog>`) expondo 100% das rotas (9 Candidato, 9 Instrutor, 7 Admin). |
+| **V4-04** | **Grid Responsivo para Tablet (`640px–960px`)** | `UX-03` (**Alta**) | `styles/global.css` | **CONCLUÍDO** — `.g3` e `.g4` preservadas em 2 colunas até `1023px`. |
+| **V4-05** | **Identidade Visual & Logotipo Sem Fundo Opaco** | `UX-06` | `assets/brand/*`, `BrandLogo.tsx`, `index.html` | **CONCLUÍDO** — Ativos transparentes RGBA para Light/Dark + favicons oficiais sem fundo retangular. |
 
 ### Onda 2 — `V4.0-B`: Jornadas Core de Autenticação e Candidato
 
 | ID | Entrega | Achado Origem | Arquivos-Alvo (`frontend/src/`) | Critério de Aceite |
 | :-: | :--- | :---: | :--- | :--- |
-| **V4-06** | **Filtros Colapsáveis Acima da Dobra no Mobile** | `UX-02` (**Alta**) | `pages/candidato/SearchInstructorsPage.tsx` | Em `390×844`, barra de busca rápida + chips de filtros ativos + botão "Filtros" deixam pelo menos 1 card de instrutor visível na primeira dobra. |
-| **V4-07** | **Refatoração do `DemoMap` com Coordenadas Reais** | `UX-07` | `components/DemoMap.tsx` | Projeção relativa por `latitude`/`longitude` reais dos instrutores retornados, destacando distância aproximada e item selecionado sem depender de chaves pagas. |
-| **V4-08** | **Steppers Visuais em Cadastro e Agendamento** | Densidade | `pages/auth/RegisterPage.tsx`, `pages/candidato/BookLessonPage.tsx` | Etapas claras com indicador de progresso visual e mensagens de validação por campo preservando todos os campos exigidos pela API Zod. |
-| **V4-09** | **Skeletons de Carregamento & Toasts Acessíveis** | `UX-08` | `components/Feedback.tsx`, contexto de Toast | Substituir texto estático `LoadingState` por skeletons proporcionais e adicionar notificações `aria-live="polite"` visíveis independentemente da rolagem. |
+| **V4-06** | **Filtros Colapsáveis Acima da Dobra no Mobile** | `UX-02` (**Alta**) | `pages/candidato/SearchInstructorsPage.tsx` | **CONCLUÍDO** — Barra `SearchBar` + `Drawer` de filtros + `FilterChip`; primeiro card visível acima da dobra em `390×844` (`v4-ui.spec.ts`). |
+| **V4-07** | **Refatoração do `DemoMap` com Coordenadas Reais** | `UX-07` | `components/DemoMap.tsx` | **CONCLUÍDO** — Projeção relativa por `latitude`/`longitude` cadastradas e legenda clara de mapa esquemático local. |
+| **V4-08** | **Steppers Visuais em Cadastro e Agendamento** | Densidade | `pages/auth/RegisterPage.tsx`, `pages/candidato/BookLessonPage.tsx` | **CONCLUÍDO** — Steppers de 3 etapas preservando todos os campos `#reg-*` e payloads da API. |
+| **V4-09** | **Skeletons de Carregamento & Toasts Acessíveis** | `UX-08` | `components/Feedback.tsx`, `contexts/ToastContext.tsx` | **CONCLUÍDO** — `CardSkeleton` e região `aria-live="polite"` para notificações globais. |
 
 ### Onda 3 — `V4.0-C`: Painéis Instrutor/Admin, Copywriting e QA Final
 
 | ID | Entrega | Achado Origem | Arquivos-Alvo (`frontend/src/`) | Critério de Aceite |
 | :-: | :--- | :---: | :--- | :--- |
-| **V4-10** | **Correção de Textos Legados ("MySQL" → "PostgreSQL")** | `UX-04` (**Alta**) | `pages/admin/AdminDashboardPage.tsx`, `pages/instrutor/InstructorFinancePage.tsx` | Zero referências incorretas a "MySQL" em toda a interface entregue ao usuário. |
-| **V4-11** | **Busca Textual e Paginação UI em Tabelas Admin** | `UX-08` | `pages/admin/AdminAuditPage.tsx`, `AdminUsersPage.tsx`, `AdminBookingsPage.tsx` | Filtro client-side rápido + paginação em tabelas longas sem alterar contratos obrigatórios da API. |
-| **V4-12** | **Suíte Playwright E2E Expandida + Auditoria A11y** | QA V4.0 | `tests/e2e/autoconecta.spec.ts` | Cobertura completa Desktop (`1440×900`), Tablet (`768×1024`) e Mobile (`390×844`) incluindo drawer mobile, contraste, zero `console.error`/`pageerror` e compatibilidade com `CF_ACCESS_CLIENT_ID`/`SECRET`. |
+| **V4-10** | **Correção de Textos Legados ("MySQL" / "V1.0")** | `UX-04` (**Alta**) | `AdminDashboardPage.tsx`, `InstructorFinancePage.tsx`, `AppShell.tsx`, `LegalPage.tsx` | **CONCLUÍDO** — Varredura em `frontend/src` retornou `0` ocorrências. |
+| **V4-11** | **Busca Textual e Paginação UI em Tabelas Admin** | `UX-08` | `AdminAuditPage.tsx`, `AdminUsersPage.tsx`, `AdminBookingsPage.tsx`, `AdminPaymentsPage.tsx` | **CONCLUÍDO** — `DataTable` responsiva com busca client-side, paginação e cards empilhados em container estreito. |
+| **V4-12** | **Suíte Playwright E2E + Auditoria Responsiva/A11y** | QA V4.0 | `tests/e2e/autoconecta.spec.ts`, `tests/e2e/v4-ui.spec.ts`, `tests/e2e/helpers/access.ts` | **CONCLUÍDO (UI/Local)** — `4/4` testes V4 aprovados (`320px–1920px`, Light/Dark, `0` erros) e `15` evidências em `docs/evidencias/ui-ux-v4/`; suíte integrada contra staging aguarda liberação Access (`403`). |
 
 ---
 

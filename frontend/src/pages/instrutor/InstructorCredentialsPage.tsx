@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Input, Select } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ApiError } from '../../services/api';
 import { instructorService } from '../../services/instructor.service';
 import { InstructorDocument } from '../../types';
-import { ApiError } from '../../services/api';
 import { formatDateOnly, LABELS_TIPO_DOC } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function InstructorCredentialsPage() {
   const { user, refreshUser } = useAuth();
+  const { pushToast } = useToast();
 
   const [docs, setDocs] = useState<InstructorDocument[]>([]);
   const [authNum, setAuthNum] = useState(user?.autorizacao_numero || '');
@@ -53,6 +56,7 @@ export function InstructorCredentialsPage() {
       });
       await refreshUser();
       setSuccess('Dados de autorização profissional atualizados.');
+      pushToast('Autorização salva.', 'success');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar credenciais.');
     } finally {
@@ -73,6 +77,7 @@ export function InstructorCredentialsPage() {
       await instructorService.uploadDocument(tipoDoc, file);
       setFile(null);
       setSuccess('Documento demonstrativo enviado para o armazenamento privado!');
+      pushToast('Documento enviado com segurança!', 'success');
       await loadDocs();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro no envio do documento.');
@@ -105,86 +110,78 @@ export function InstructorCredentialsPage() {
         <SuccessBanner message={success} />
 
         <div className="grid g2">
-          <form onSubmit={handleSaveCredentials} className="panel stack">
-            <h2>Autorização profissional</h2>
-            <div className="form-group">
-              <label className="form-label" htmlFor="cred-num">
-                Número da autorização (demonstrativo)
-              </label>
-              <input
-                id="cred-num"
-                type="text"
-                required
-                value={authNum}
-                onChange={(e) => setAuthNum(e.target.value)}
-              />
-            </div>
+          <Card>
+            <form onSubmit={handleSaveCredentials} className="stack">
+              <h2>Autorização profissional</h2>
+              <FormField id="cred-num" label="Número da autorização (demonstrativo)" required>
+                <Input
+                  id="cred-num"
+                  type="text"
+                  required
+                  value={authNum}
+                  onChange={(e) => setAuthNum(e.target.value)}
+                />
+              </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="cred-val">
-                Data de validade *
-              </label>
-              <input
-                id="cred-val"
-                type="date"
-                required
-                value={authVal}
-                onChange={(e) => setAuthVal(e.target.value)}
-              />
-            </div>
+              <FormField id="cred-val" label="Data de validade" required>
+                <Input
+                  id="cred-val"
+                  type="date"
+                  required
+                  value={authVal}
+                  onChange={(e) => setAuthVal(e.target.value)}
+                />
+              </FormField>
 
-            <small>
-              Validade atual registrada: <strong>{formatDateOnly(user?.autorizacao_validade)}</strong>
-            </small>
+              <small>
+                Validade atual registrada:{' '}
+                <strong>{formatDateOnly(user?.autorizacao_validade)}</strong>
+              </small>
 
-            <button type="submit" className="btn" disabled={busy}>
-              Salvar dados de autorização
-            </button>
-          </form>
+              <Button type="submit" loading={busy}>
+                Salvar dados de autorização
+              </Button>
+            </form>
+          </Card>
 
-          <form onSubmit={handleUpload} className="panel stack">
-            <h2>Enviar documento demonstrativo</h2>
-            <div className="form-group">
-              <label className="form-label" htmlFor="doc-tipo">
-                Tipo do documento
-              </label>
-              <select
-                id="doc-tipo"
-                value={tipoDoc}
-                onChange={(e) => setTipoDoc(e.target.value)}
-              >
-                {Object.entries(LABELS_TIPO_DOC).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <Card>
+            <form onSubmit={handleUpload} className="stack">
+              <h2>Enviar documento demonstrativo</h2>
+              <FormField id="doc-tipo" label="Tipo do documento">
+                <Select
+                  id="doc-tipo"
+                  value={tipoDoc}
+                  onChange={(e) => setTipoDoc(e.target.value)}
+                >
+                  {Object.entries(LABELS_TIPO_DOC).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="doc-file">
-                Arquivo (PDF, PNG, JPG ou TXT — máx. 5 MB)
-              </label>
-              <input
+              <FormField
                 id="doc-file"
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.txt"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-              />
-            </div>
+                label="Arquivo (PDF, PNG, JPG ou TXT — máx. 5 MB)"
+                hint="Os arquivos são gravados em armazenamento privado protegido por autenticação. Utilize apenas documentos fictícios."
+              >
+                <Input
+                  id="doc-file"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.txt"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                />
+              </FormField>
 
-            <small>
-              Os arquivos são gravados em diretório local privado e protegidos por autenticação.
-              Utilize apenas documentos fictícios neste ambiente acadêmico.
-            </small>
-
-            <button type="submit" className="btn" disabled={busy || !file}>
-              {busy ? 'Enviando...' : 'Enviar documento'}
-            </button>
-          </form>
+              <Button type="submit" loading={busy} disabled={!file}>
+                {busy ? 'Enviando...' : 'Enviar documento'}
+              </Button>
+            </form>
+          </Card>
         </div>
 
-        <div className="panel stack">
+        <Card className="stack">
           <h2>Documentos enviados ({docs.length})</h2>
           {loading ? (
             <LoadingState message="Carregando documentos..." />
@@ -194,8 +191,8 @@ export function InstructorCredentialsPage() {
               description="Envie sua credencial e CNH demonstrativa acima para análise administrativa."
             />
           ) : (
-            <div className="table-wrapper" tabIndex={0}>
-              <table className="table">
+            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Documentos enviados">
+              <table className="table responsive-stack">
                 <thead>
                   <tr>
                     <th scope="col">Tipo</th>
@@ -208,19 +205,19 @@ export function InstructorCredentialsPage() {
                 <tbody>
                   {docs.map((doc) => (
                     <tr key={doc.id}>
-                      <td>
+                      <td data-label="Tipo">
                         <strong>{LABELS_TIPO_DOC[doc.tipo] || doc.tipo}</strong>
                       </td>
-                      <td>
+                      <td data-label="Arquivo">
                         {doc.nome_original}
                         <br />
                         <small>{Math.max(1, Math.round(doc.tamanho_bytes / 1024))} KB</small>
                       </td>
-                      <td>
+                      <td data-label="Situação">
                         <StatusBadge status={doc.status} />
                       </td>
-                      <td>{doc.observacao_admin || '—'}</td>
-                      <td>
+                      <td data-label="Observação">{doc.observacao_admin || '—'}</td>
+                      <td data-label="Acesso privado">
                         <a
                           href={`/api/documentos/${doc.id}/download`}
                           target="_blank"
@@ -236,7 +233,7 @@ export function InstructorCredentialsPage() {
               </table>
             </div>
           )}
-        </div>
+        </Card>
       </div>
     </AppShell>
   );

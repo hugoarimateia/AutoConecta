@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
+import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import {
+  AlertIcon,
+  CalendarIcon,
+  DocumentIcon,
+  ShieldIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../../components/Icons';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Avatar, Badge, Card, DashboardStat } from '../../components/ui';
 import { adminService, AdminInstructorItem } from '../../services/admin.service';
 import { AuditLog, ComplaintItem } from '../../types';
-import { formatDateTime, getInitials } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { formatCurrency, formatDateTime } from '../../utils/format';
 
 export function AdminDashboardPage() {
   const [indicadores, setIndicadores] = useState({
@@ -34,7 +43,7 @@ export function AdminDashboardPage() {
         setAuditoria(res.auditoria_recente);
         setError(null);
       } catch {
-        setError('Erro ao carregar o painel administrativo.');
+        setError('Erro ao carregar painel administrativo.');
       } finally {
         setLoading(false);
       }
@@ -43,17 +52,17 @@ export function AdminDashboardPage() {
   }, []);
 
   return (
-    <AppShell sectionTitle="Visão geral">
+    <AppShell sectionTitle="Painel administrativo">
       <div className="stack">
         <div className="row between">
           <div>
-            <h1>Visão geral</h1>
+            <h1>Visão geral da plataforma</h1>
             <p className="muted" style={{ marginTop: 4 }}>
-              Acompanhe cadastros profissionais, denúncias e auditoria da plataforma AutoConecta.
+              Validação profissional (RN01), denúncias, volume demonstrativo (RN04) e auditoria.
             </p>
           </div>
           <Link to="/admin/validacao" className="btn">
-            Analisar cadastros
+            Abrir fila de validação
           </Link>
         </div>
 
@@ -64,46 +73,81 @@ export function AdminDashboardPage() {
         ) : (
           <>
             <div className="grid g4">
-              <div className="panel">
-                <div className="muted">Instrutores ativos</div>
-                <div className="metric">{indicadores.instrutores_ativos}</div>
-                <small>Aprovados com autorização válida</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Aguardando análise</div>
-                <div className="metric yellow">{indicadores.instrutores_pendentes}</div>
-                <small>Credenciais pendentes ou correção</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Aulas confirmadas / concluídas</div>
-                <div className="metric">
-                  {indicadores.aulas_confirmadas} / {indicadores.aulas_concluidas}
+              <DashboardStat
+                label="Instrutores ativos"
+                value={indicadores.instrutores_ativos}
+                hint={`${indicadores.total_candidatos} candidato(s) cadastrado(s)`}
+                icon={<UsersIcon />}
+              />
+              <DashboardStat
+                label="Validações pendentes"
+                value={indicadores.instrutores_pendentes}
+                hint="Aguardando análise documental"
+                icon={<ShieldIcon />}
+                accent
+              />
+              <DashboardStat
+                label="Aulas confirmadas / concluídas"
+                value={`${indicadores.aulas_confirmadas} / ${indicadores.aulas_concluidas}`}
+                hint="Agendamentos registrados na plataforma"
+                icon={<CalendarIcon />}
+              />
+              <DashboardStat
+                label="Denúncias abertas"
+                value={indicadores.denuncias_abertas}
+                hint={`Volume demo confirmado: ${formatCurrency(indicadores.volume_demo_confirmado)}`}
+                icon={<AlertIcon />}
+              />
+            </div>
+
+            <div className="grid g4">
+              <Link to="/admin/validacao" className="ac-card interactive row">
+                <ShieldIcon className="ico yellow" />
+                <div>
+                  <strong>Validação profissional</strong>
+                  <br />
+                  <small>{indicadores.instrutores_pendentes} pendente(s)</small>
                 </div>
-                <small>Agendamentos registrados no MySQL</small>
-              </div>
-              <div className="panel">
-                <div className="muted">Denúncias abertas</div>
-                <div className="metric">{indicadores.denuncias_abertas}</div>
-                <small>Aguardando encaminhamento</small>
-              </div>
+              </Link>
+              <Link to="/admin/usuarios" className="ac-card interactive row">
+                <UsersIcon className="ico yellow" />
+                <div>
+                  <strong>Usuários</strong>
+                  <br />
+                  <small>Consulta por perfil</small>
+                </div>
+              </Link>
+              <Link to="/admin/pagamentos" className="ac-card interactive row">
+                <WalletIcon className="ico yellow" />
+                <div>
+                  <strong>Pagamentos demo</strong>
+                  <br />
+                  <small>{formatCurrency(indicadores.volume_demo_confirmado)}</small>
+                </div>
+              </Link>
+              <Link to="/admin/auditoria" className="ac-card interactive row">
+                <DocumentIcon className="ico yellow" />
+                <div>
+                  <strong>Auditoria</strong>
+                  <br />
+                  <small>Trilha imutável de decisões</small>
+                </div>
+              </Link>
             </div>
 
             <div className="grid g-asym">
-              <div className="panel stack-sm">
+              <Card className="stack-sm">
                 <div className="row between">
-                  <h2>Validação profissional</h2>
-                  <Link to="/admin/validacao" className="yellow" style={{ fontSize: 13 }}>
-                    Ver todos ›
+                  <h2>Fila de validação de instrutores</h2>
+                  <Link to="/admin/validacao" className="btn btn-ghost btn-sm">
+                    Gerenciar ›
                   </Link>
                 </div>
-                <small>Cadastros que exigem revisão documental (US14).</small>
                 {fila.length === 0 ? (
-                  <p className="muted" style={{ marginTop: 10 }}>
-                    Nenhum instrutor pendente na fila de validação.
-                  </p>
+                  <p className="muted">Nenhum instrutor pendente ou em correção no momento.</p>
                 ) : (
-                  <div className="table-wrapper" tabIndex={0}>
-                    <table className="table">
+                  <div className="table-wrapper" tabIndex={0} role="region" aria-label="Fila de validação">
+                    <table className="table responsive-stack">
                       <thead>
                         <tr>
                           <th scope="col">Instrutor</th>
@@ -115,9 +159,9 @@ export function AdminDashboardPage() {
                       <tbody>
                         {fila.map((inst) => (
                           <tr key={inst.id}>
-                            <td>
-                              <div className="row">
-                                <span className="avatar">{getInitials(inst.nome)}</span>
+                            <td data-label="Instrutor">
+                              <div className="row" style={{ gap: 8 }}>
+                                <Avatar name={inst.nome} />
                                 <div>
                                   <strong>{inst.nome}</strong>
                                   <br />
@@ -127,11 +171,11 @@ export function AdminDashboardPage() {
                                 </div>
                               </div>
                             </td>
-                            <td>{inst.total_documentos}</td>
-                            <td>
+                            <td data-label="Docs">{inst.total_documentos}</td>
+                            <td data-label="Situação">
                               <StatusBadge status={inst.status_validacao} />
                             </td>
-                            <td>
+                            <td data-label="Ação">
                               <Link to="/admin/validacao" className="btn btn-outline btn-sm">
                                 Analisar
                               </Link>
@@ -142,12 +186,12 @@ export function AdminDashboardPage() {
                     </table>
                   </div>
                 )}
-              </div>
+              </Card>
 
-              <div className="panel stack-sm">
+              <Card className="stack-sm">
                 <div className="row between">
                   <h2>Ocorrências</h2>
-                  <Link to="/admin/denuncias" className="yellow" style={{ fontSize: 13 }}>
+                  <Link to="/admin/denuncias" className="btn btn-ghost btn-sm">
                     Gerenciar ›
                   </Link>
                 </div>
@@ -156,32 +200,34 @@ export function AdminDashboardPage() {
                 {denuncias.length === 0 ? (
                   <p className="muted">Nenhuma denúncia registrada.</p>
                 ) : (
-                  denuncias.slice(0, 3).map((d) => (
-                    <div key={d.id} className="panel-compact stack-sm">
-                      <div className="row between">
-                        <strong>#D-{String(d.id).padStart(3, '0')}</strong>
-                        <StatusBadge status={d.status} />
-                      </div>
-                      <p style={{ fontSize: 13 }}>{d.motivo}</p>
-                      <small>
-                        Autor: {d.autor_nome}
-                        {d.agendamento_id ? ` • Aula #${d.agendamento_id}` : ''}
-                      </small>
-                    </div>
-                  ))
+                  <div className="stack-sm">
+                    {denuncias.slice(0, 3).map((d) => (
+                      <Card key={d.id} elevated className="stack-sm">
+                        <div className="row between">
+                          <strong>#D-{String(d.id).padStart(3, '0')}</strong>
+                          <StatusBadge status={d.status} />
+                        </div>
+                        <p style={{ fontSize: 13 }}>{d.motivo}</p>
+                        <small>
+                          Autor: {d.autor_nome}
+                          {d.agendamento_id ? ` · Aula #${d.agendamento_id}` : ''}
+                        </small>
+                      </Card>
+                    ))}
+                  </div>
                 )}
-              </div>
+              </Card>
             </div>
 
-            <div className="panel stack-sm">
+            <Card className="stack-sm">
               <div className="row between">
                 <h2>Atividade recente (Auditoria)</h2>
-                <Link to="/admin/auditoria" className="yellow" style={{ fontSize: 13 }}>
+                <Link to="/admin/auditoria" className="btn btn-ghost btn-sm">
                   Consultar auditoria ›
                 </Link>
               </div>
-              <div className="table-wrapper" tabIndex={0}>
-                <table className="table">
+              <div className="table-wrapper" tabIndex={0} role="region" aria-label="Atividade recente">
+                <table className="table responsive-stack">
                   <thead>
                     <tr>
                       <th scope="col">Ação</th>
@@ -193,22 +239,26 @@ export function AdminDashboardPage() {
                   <tbody>
                     {auditoria.map((log) => (
                       <tr key={log.id}>
-                        <td>
+                        <td data-label="Ação">
                           <strong>{log.acao}</strong>
                           <br />
                           <small>{log.detalhes}</small>
                         </td>
-                        <td>{log.responsavel_nome}</td>
-                        <td>
-                          {log.entidade} #{log.entidade_id}
+                        <td data-label="Responsável">{log.responsavel_nome}</td>
+                        <td data-label="Referência">
+                          <Badge tone="neutral">
+                            {log.entidade} #{log.entidade_id}
+                          </Badge>
                         </td>
-                        <td className="number">{formatDateTime(log.data_hora)}</td>
+                        <td data-label="Data / hora" className="number">
+                          {formatDateTime(log.data_hora)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </div>
+            </Card>
           </>
         )}
       </div>

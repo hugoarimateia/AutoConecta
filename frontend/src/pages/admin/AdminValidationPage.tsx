@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
+import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { Modal } from '../../components/Modal';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Button, Card, FormField, Select } from '../../components/ui';
+import { useToast } from '../../contexts/ToastContext';
 import { adminService, AdminInstructorItem } from '../../services/admin.service';
 import { ApiError } from '../../services/api';
 import { formatCurrency, formatDateOnly, LABELS_TIPO_DOC } from '../../utils/format';
-import { StatusBadge } from '../../components/StatusBadge';
-import { Modal } from '../../components/Modal';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
 
 export function AdminValidationPage() {
+  const { pushToast } = useToast();
   const [instructors, setInstructors] = useState<AdminInstructorItem[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [selected, setSelected] = useState<AdminInstructorItem | null>(null);
@@ -53,9 +56,9 @@ export function AdminValidationPage() {
         status_validacao: decisaoStatus,
         justificativa: justificativa.trim(),
       });
-      setSuccess(
-        `Decisão (${decisaoStatus}) registrada na auditoria para o instrutor ${selected.nome}.`
-      );
+      const msg = `Decisão (${decisaoStatus}) registrada na auditoria para o instrutor ${selected.nome}.`;
+      setSuccess(msg);
+      pushToast('Decisão administrativa auditada!', 'success');
       setSelected(null);
       await load();
     } catch (err) {
@@ -75,24 +78,24 @@ export function AdminValidationPage() {
               Analise credenciais, documentos privados e registre decisões auditadas (US14 / RN01).
             </p>
           </div>
-          <select
-            aria-label="Filtrar instrutores por situação"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: 220 }}
-          >
-            <option value="">Todas as situações</option>
-            <option value="PENDENTE">Pendente</option>
-            <option value="CORRECAO_SOLICITADA">Correção solicitada</option>
-            <option value="APROVADO">Aprovado</option>
-            <option value="RECUSADO">Recusado</option>
-          </select>
+          <div style={{ width: 220, maxWidth: '100%' }}>
+            <Select
+              aria-label="Filtrar instrutores por situação"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">Todas as situações</option>
+              <option value="PENDENTE">Pendente</option>
+              <option value="CORRECAO_SOLICITADA">Correção solicitada</option>
+              <option value="APROVADO">Aprovado</option>
+              <option value="RECUSADO">Recusado</option>
+            </Select>
+          </div>
         </div>
 
         <div className="note">
-          A aprovação nesta tela refere-se exclusivamente à validação cadastral interna no protótipo
-          acadêmico AutoConecta e não representa credenciamento oficial emitido por órgãos de
-          trânsito.
+          A aprovação nesta tela refere-se exclusivamente à validação cadastral interna no
+          AutoConecta e não representa credenciamento oficial emitido por órgãos de trânsito.
         </div>
 
         <ErrorBanner message={error} />
@@ -108,27 +111,23 @@ export function AdminValidationPage() {
         ) : (
           <div className="stack">
             {instructors.map((inst) => (
-              <article key={inst.id} className="panel stack-sm">
+              <Card key={inst.id} className="stack-sm">
                 <div className="row between">
                   <div>
                     <div className="row" style={{ gap: 8 }}>
                       <strong>
-                        #I-{String(inst.id).padStart(3, '0')} • {inst.nome}
+                        #I-{String(inst.id).padStart(3, '0')} · {inst.nome}
                       </strong>
                       <StatusBadge status={inst.status_validacao} />
                     </div>
                     <small>
-                      {inst.email} • {inst.municipio} – {inst.uf} • {formatCurrency(inst.preco_hora)}
-                      /h
+                      {inst.email} · {inst.municipio} – {inst.uf} ·{' '}
+                      {formatCurrency(inst.preco_hora)}/h
                     </small>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => openAnalysis(inst)}
-                  >
+                  <Button size="sm" onClick={() => openAnalysis(inst)}>
                     Analisar / Decidir
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="row" style={{ gap: 16 }}>
@@ -162,7 +161,7 @@ export function AdminValidationPage() {
                     Último parecer: <em>{inst.justificativa_validacao}</em>
                   </small>
                 )}
-              </article>
+              </Card>
             ))}
           </div>
         )}
@@ -173,11 +172,8 @@ export function AdminValidationPage() {
           onClose={() => setSelected(null)}
         >
           <form onSubmit={handleSubmitDecision} className="stack">
-            <div className="form-group">
-              <label className="form-label" htmlFor="adm-status">
-                Decisão administrativa *
-              </label>
-              <select
+            <FormField id="adm-status" label="Decisão administrativa" required>
+              <Select
                 id="adm-status"
                 value={decisaoStatus}
                 onChange={(e) => setDecisaoStatus(e.target.value)}
@@ -186,13 +182,14 @@ export function AdminValidationPage() {
                 <option value="CORRECAO_SOLICITADA">Solicitar correções documentais</option>
                 <option value="RECUSADO">Recusar cadastro</option>
                 <option value="PENDENTE">Retornar para pendente</option>
-              </select>
-            </div>
+              </Select>
+            </FormField>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="adm-just">
-                Justificativa da decisão * (registrada em auditoria)
-              </label>
+            <FormField
+              id="adm-just"
+              label="Justificativa da decisão (registrada em auditoria)"
+              required
+            >
               <textarea
                 id="adm-just"
                 required
@@ -201,19 +198,15 @@ export function AdminValidationPage() {
                 value={justificativa}
                 onChange={(e) => setJustificativa(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <div className="row">
-              <button type="submit" className="btn" disabled={saving}>
-                {saving ? 'Salvando decisão...' : 'Confirmar decisão'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => setSelected(null)}
-              >
+            <div className="row between">
+              <Button variant="outline" onClick={() => setSelected(null)}>
                 Cancelar
-              </button>
+              </Button>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Registrando...' : 'Salvar decisão'}
+              </Button>
             </div>
           </form>
         </Modal>

@@ -4,6 +4,14 @@
  */
 
 const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3001/api';
+const ALLOWED_HTTPS_ORIGIN = (() => {
+  try {
+    const u = new URL(BASE_URL);
+    return u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+})();
 const DEMO_SEED_PASSWORD = process.env.DEMO_SEED_PASSWORD;
 const DEMO_ADMIN_PASSWORD = process.env.DEMO_ADMIN_PASSWORD || DEMO_SEED_PASSWORD;
 const DEMO_CANDIDATE_PASSWORD = process.env.DEMO_CANDIDATE_PASSWORD || DEMO_SEED_PASSWORD;
@@ -53,9 +61,15 @@ class SessionClient {
   }
 
   async req(method, path, body, opts = {}) {
+    const targetUrl = new URL(`${BASE_URL}${path}`);
+    const sendAccessHeaders =
+      Boolean(ALLOWED_HTTPS_ORIGIN && CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET) &&
+      targetUrl.protocol === 'https:' &&
+      targetUrl.origin === ALLOWED_HTTPS_ORIGIN;
+
     const headers = {
       Origin: BASE_URL.startsWith('http://127.0.0.1:3001') ? 'http://localhost:5173' : new URL(BASE_URL).origin,
-      ...(CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET
+      ...(sendAccessHeaders
         ? {
             'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID,
             'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET,
