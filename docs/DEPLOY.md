@@ -9,7 +9,7 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 | Recurso | Homologação (`staging`) | Produção (`production`) |
 | :--- | :--- | :--- |
 | **Branch GitHub** | `develop` | `main` |
-| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: bf0801c0-02eb-4224-b883-f40a0a90fbcf`) | `autoconecta-prod` (**não publicado**) |
+| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: 4d1271a8-a9c0-4e49-abbd-6932893c9ec0`) | `autoconecta-prod` (**não publicado**) |
 | **Durable Object** | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) |
 | **Hyperdrive Config** | `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) | `autoconecta-prod-db` (`REPLACE_WITH_PROD_HYPERDRIVE_ID`) |
 | **Projeto Supabase** | `tuxqikpnzzpcnxkpupru` | `jwwvzhmxciiyvfzscgjo` (**intocado**) |
@@ -90,13 +90,13 @@ Para padronizar validação, deploy, health check e rollback em Windows, Linux e
 
 ```bash
 npm run validate                                                # Segredos + typecheck + build + audit + ratelimit + dry-run staging
-npm run release:staging -- --files <arq1,arq2> --message "..."  # Fluxo completo (commit seletivo -> PR/CI -> develop -> staging + health)
-npm run deploy:staging                                          # Publica exclusivamente --env staging a partir de develop sincronizada e limpa
+npm run release:staging -- --files <arq1,arq2> --message "..."  # Fluxo completo (lock -> commit seletivo -> PR/CI real -> develop -> deploy idempotente + health)
+npm run deploy:staging                                          # Publica --env staging de develop sincronizada/revisada (skip automático se sem mudança de runtime; --force-redeploy força)
 npm run health:staging                                          # Valida /, /api/health (database=connected), SPA fallback e 404 JSON
 npm run rollback:staging                                        # Restaura versão anterior do Worker após confirmação explícita (não altera DB)
 ```
 
-Consulte detalhes em [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOLVIMENTO_CONTINUO.md) e [`AGENTS.md`](../AGENTS.md). O histórico local de versões publicadas/revertidas fica registrado automaticamente em `.wrangler/staging-deploy-history.json` (não versionado).
+Consulte detalhes em [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOLVIMENTO_CONTINUO.md) e [`AGENTS.md`](../AGENTS.md). O histórico local, a trava contra deploys simultâneos e o estado de retomada ficam em `.wrangler/staging-deploy-history.json`, `.wrangler/staging-release.lock` e `.wrangler/staging-release-state.json` (não versionados).
 
 ---
 
@@ -108,9 +108,9 @@ Consulte detalhes em [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOL
    npm run rollback:staging
 
    # Ou especifique o Version ID desejado
-   npm run rollback:staging -- --version 8510ad40-aed0-4c27-a8d5-5a0826ddb982
+   npm run rollback:staging -- --version bf0801c0-02eb-4224-b883-f40a0a90fbcf
    ```
-   *(Histórico recente em staging: `bf0801c0-02eb-4224-b883-f40a0a90fbcf` ← `8510ad40-aed0-4c27-a8d5-5a0826ddb982` ← `53b03837-5b73-4647-84d9-9b289de0ef08` V3.7 — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
+   *(Histórico recente em staging: `4d1271a8-a9c0-4e49-abbd-6932893c9ec0` ← `bf0801c0-02eb-4224-b883-f40a0a90fbcf` ← `8510ad40-aed0-4c27-a8d5-5a0826ddb982` ← `53b03837-5b73-4647-84d9-9b289de0ef08` V3.7 — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
 2. **Rollback no Git / GitHub:**
    ```bash
    git revert <COMMIT_PROBLEMATICO>

@@ -10,6 +10,8 @@ const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '../..');
 export const WRANGLER_CONFIG_PATH = path.join(REPO_ROOT, 'wrangler.jsonc');
 export const HISTORY_FILE = path.join(REPO_ROOT, '.wrangler', 'staging-deploy-history.json');
+export const LOCK_FILE = path.join(REPO_ROOT, '.wrangler', 'staging-release.lock');
+export const STATE_FILE = path.join(REPO_ROOT, '.wrangler', 'staging-release-state.json');
 
 export const OFFICIAL_ACCOUNT_ID = '487c35a4b62c1de6169557f2e06528e9';
 export const OFFICIAL_STAGING_WORKER = 'autoconecta-staging';
@@ -20,6 +22,20 @@ export const OFFICIAL_PROD_SUPABASE_REF = 'jwwvzhmxciiyvfzscgjo';
 export const OFFICIAL_PROD_WORKER = 'autoconecta-prod';
 export const OFFICIAL_REPO_URL = 'https://github.com/hugoarimateia/AutoConecta';
 export const BASELINE_V37_VERSION_ID = '53b03837-5b73-4647-84d9-9b289de0ef08';
+export const EXPECTED_CI_WORKFLOW_FILE = 'ci.yml';
+export const EXPECTED_CI_WORKFLOW_NAME = 'CI — Validação e Testes Integrados';
+
+export const RUNTIME_AFFECTING_PATHS = [
+  'backend/',
+  'frontend/',
+  'wrangler.jsonc',
+  'package.json',
+  'package-lock.json',
+  'backend/package.json',
+  'backend/package-lock.json',
+  'frontend/package.json',
+  'frontend/package-lock.json',
+];
 
 export const OFFICIAL_STAGING_REQUIRED_SECRETS = [
   'AUTH_HASH_INTERNAL_SECRET',
@@ -422,6 +438,121 @@ export function appendDeployHistory(entry) {
   fs.writeFileSync(HISTORY_FILE, `${JSON.stringify(history, null, 2)}\n`, 'utf-8');
 }
 
+export function readReleaseState() {
+  if (!fs.existsSync(STATE_FILE)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
+export function writeReleaseState(state) {
+  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+  const payload = {
+    updatedAt: new Date().toISOString(),
+    ...state,
+  };
+  fs.writeFileSync(STATE_FILE, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
+}
+
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+export function acquireReleaseLock(commandName, branch = '') {
+  const parentLockPid = Number(process.env.AUTOCONECTA_RELEASE_LOCK_PID || 0);
+  if (parentLockPid > 0 && parentLockPid === process.ppid && fs.existsSync(LOCK_FILE)) {
+    try {
+      const lockData = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf-8'));
+      if (Number(lockData?.pid) === parentLockPid) {
+        return {
+          inheritedFromParent: true,
+          release() {},
+        };
+      }
+    } catch {
+      // segue fluxo normal se não conseguir ler
+    }
+  }
+
+  fs.mkdirSync(path.dirname(LOCK_FILE), { recursive: true });
+  const lockPayload = JSON.stringify({
+    pid: process.pid,
+    command: commandName,
+    branch,
+    startedAt: new Date().toISOString(),
+  });
+
+  const tryCreate = () => {
+    const fd = fs.openSync(LOCK_FILE, 'wx');
+    try {
+      fs.writeFileSync(fd, `${lockPayload}\n`, 'utf-8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+
+  try {
+    tryCreate();
+  } catch (err) {
+    if (err?.code !== 'EEXIST') throw err;
+    let existing = null;
+    try {
+      existing = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf-8'));
+    } catch {
+      existing = null;
+    }
+
+    const existingPid = Number(existing?.pid || 0);
+    const ageMs = existing?.startedAt ? Date.now() - Date.parse(existing.startedAt) : 0;
+    const stale = !isProcessAlive(existingPid) || ageMs > 30 * 60 * 1000;
+
+    if (!stale) {
+      throw new Error(
+        `Publicação concorrente bloqueada: "${existing?.command || 'outra operação'}" já está em execução (PID ${existingPid}, iniciada em ${existing?.startedAt || 'N/D'}).`
+      );
+    }
+
+    fs.rmSync(LOCK_FILE, { force: true });
+    tryCreate();
+  }
+
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    try {
+      if (fs.existsSync(LOCK_FILE)) {
+        const current = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf-8'));
+        if (Number(current?.pid) === process.pid) {
+          fs.rmSync(LOCK_FILE, { force: true });
+        }
+      }
+    } catch {
+      // evita mascarar saída principal
+    }
+  };
+
+  process.once('exit', release);
+  process.once('SIGINT', () => {
+    release();
+    process.exit(130);
+  });
+  process.once('SIGTERM', () => {
+    release();
+    process.exit(143);
+  });
+
+  return { inheritedFromParent: false, release };
+}
+
 export function getGitStatusEntries() {
   const res = runTool('git', ['status', '--porcelain=v1', '-uall'], { captureOnly: true });
   const entries = [];
@@ -449,11 +580,11 @@ export function isForbiddenToCommit(relPath) {
   const normalized = relPath.replace(/\\/g, '/').toLowerCase();
   if (
     normalized === '.env' ||
-    normalized.startsWith('.env.') && normalized !== '.env.example' ||
+    (normalized.startsWith('.env.') && normalized !== '.env.example') ||
     normalized === 'backend/.env' ||
     normalized === 'frontend/.env' ||
     normalized === '.dev.vars' ||
-    normalized.startsWith('.dev.vars.') && normalized !== '.dev.vars.example' ||
+    (normalized.startsWith('.dev.vars.') && normalized !== '.dev.vars.example') ||
     normalized === 'demo_credentials.local.md' ||
     normalized.endsWith('.local.md') ||
     normalized.endsWith('.pem') ||
@@ -464,7 +595,7 @@ export function isForbiddenToCommit(relPath) {
     normalized.endsWith('.bak') ||
     normalized.endsWith('.sql.bak') ||
     normalized.startsWith('backups/') ||
-    normalized.startsWith('backend/storage/uploads/') && !normalized.endsWith('.gitkeep') ||
+    (normalized.startsWith('backend/storage/uploads/') && !normalized.endsWith('.gitkeep')) ||
     normalized.startsWith('playwright-report/') ||
     normalized.startsWith('test-results/')
   ) {
@@ -474,6 +605,228 @@ export function isForbiddenToCommit(relPath) {
     return 'Arquivo pré-existente de auditoria/métricas fora do escopo de release contínuo';
   }
   return null;
+}
+
+export function getChangedFilesBetween(baseRef, headRef = 'HEAD') {
+  const res = runTool('git', ['diff', '--name-only', `${baseRef}..${headRef}`], {
+    captureOnly: true,
+    allowFailure: true,
+  });
+  if (res.status !== 0) return [];
+  return res.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/\\/g, '/'))
+    .filter(Boolean);
+}
+
+export function findDbOrEdgeFunctionChanges(fileList = []) {
+  return Array.from(
+    new Set(
+      fileList
+        .map((f) => String(f || '').replace(/\\/g, '/'))
+        .filter((f) => f.startsWith('supabase/migrations/') || f.startsWith('supabase/functions/'))
+    )
+  );
+}
+
+export function hasRuntimeAffectingChanges(fileList = []) {
+  return fileList.some((rawPath) => {
+    const filePath = String(rawPath || '').replace(/\\/g, '/');
+    return RUNTIME_AFFECTING_PATHS.some((prefix) =>
+      prefix.endsWith('/') ? filePath.startsWith(prefix) : filePath === prefix
+    );
+  });
+}
+
+export function isBranchMergedIntoOriginDevelop(branchName) {
+  const ancRes = runTool('git', ['merge-base', '--is-ancestor', branchName, 'origin/develop'], {
+    captureOnly: true,
+    allowFailure: true,
+  });
+  const isAncestor = ancRes.status === 0;
+
+  let mergedPr = null;
+  let openPr = null;
+  const ghInfo = getGhAvailability();
+  if (ghInfo.installed && ghInfo.authenticated) {
+    const mergedRes = runTool(
+      'gh',
+      [
+        'pr',
+        'list',
+        '--head',
+        branchName,
+        '--base',
+        'develop',
+        '--state',
+        'merged',
+        '--limit',
+        '1',
+        '--json',
+        'number,url,mergeCommit,mergedAt,headRefOid',
+      ],
+      { captureOnly: true, allowFailure: true }
+    );
+    if (mergedRes.status === 0 && mergedRes.stdout.trim()) {
+      try {
+        mergedPr = JSON.parse(mergedRes.stdout.trim())[0] || null;
+      } catch {
+        mergedPr = null;
+      }
+    }
+
+    if (!mergedPr) {
+      const openRes = runTool(
+        'gh',
+        ['pr', 'list', '--head', branchName, '--base', 'develop', '--state', 'open', '--limit', '1', '--json', 'number,url,headRefOid'],
+        { captureOnly: true, allowFailure: true }
+      );
+      if (openRes.status === 0 && openRes.stdout.trim()) {
+        try {
+          openPr = JSON.parse(openRes.stdout.trim())[0] || null;
+        } catch {
+          openPr = null;
+        }
+      }
+    }
+  }
+
+  return {
+    isAncestor,
+    mergedPr,
+    openPr,
+    isMerged: Boolean(mergedPr || isAncestor),
+  };
+}
+
+export function checkRemoteStagingDeployInProgress() {
+  const ghInfo = getGhAvailability();
+  if (!ghInfo.installed || !ghInfo.authenticated) return;
+
+  const res = runTool(
+    'gh',
+    ['run', 'list', '--workflow', 'deploy-staging.yml', '--limit', '5', '--json', 'databaseId,status,url'],
+    { captureOnly: true, allowFailure: true }
+  );
+  if (res.status !== 0 || !res.stdout.trim()) return;
+
+  try {
+    const runs = JSON.parse(res.stdout.trim());
+    const active = (Array.isArray(runs) ? runs : []).find((r) =>
+      ['in_progress', 'queued', 'waiting', 'requested', 'pending'].includes(String(r?.status || '').toLowerCase())
+    );
+    if (active) {
+      throw new Error(
+        `Publicação concorrente bloqueada: workflow deploy-staging.yml está em andamento no GitHub Actions (${active.url || active.databaseId}).`
+      );
+    }
+  } catch (err) {
+    if (err.message?.includes('Publicação concorrente bloqueada')) throw err;
+  }
+}
+
+function sleepMs(ms) {
+  if (ms <= 0) return;
+  const buf = new SharedArrayBuffer(4);
+  const view = new Int32Array(buf);
+  Atomics.wait(view, 0, 0, ms);
+}
+
+export function verifyExpectedCiApproved({ headSha, mergeCommitSha = null, waitSeconds = 0 } = {}) {
+  const ghInfo = getGhAvailability();
+  if (!ghInfo.installed || !ghInfo.authenticated) {
+    return {
+      ok: false,
+      status: 'gh_unavailable',
+      run: null,
+      detail: 'GitHub CLI não disponível/autenticado para verificar aprovação do CI.',
+    };
+  }
+
+  const targetShas = [headSha, mergeCommitSha].filter(Boolean);
+  const deadline = Date.now() + Math.max(0, waitSeconds) * 1000;
+
+  const fetchMatchingRun = () => {
+    const res = runTool(
+      'gh',
+      [
+        'run',
+        'list',
+        '--workflow',
+        EXPECTED_CI_WORKFLOW_FILE,
+        '--limit',
+        '25',
+        '--json',
+        'databaseId,headSha,status,conclusion,event,name,url,createdAt',
+      ],
+      { captureOnly: true, allowFailure: true }
+    );
+    if (res.status !== 0 || !res.stdout.trim()) return null;
+    try {
+      const runs = JSON.parse(res.stdout.trim());
+      if (!Array.isArray(runs)) return null;
+      return (
+        runs.find(
+          (r) =>
+            targetShas.includes(r?.headSha) &&
+            (!r?.name || r.name === EXPECTED_CI_WORKFLOW_NAME || r.name.includes('CI'))
+        ) || null
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  let matchingRun = fetchMatchingRun();
+  while (!matchingRun && Date.now() < deadline) {
+    sleepMs(5000);
+    matchingRun = fetchMatchingRun();
+  }
+
+  if (!matchingRun) {
+    return {
+      ok: false,
+      status: 'missing',
+      run: null,
+      detail: `Nenhuma execução do workflow obrigatório "${EXPECTED_CI_WORKFLOW_NAME}" (${EXPECTED_CI_WORKFLOW_FILE}) encontrada no GitHub Actions para o commit ${String(headSha || mergeCommitSha || '').slice(0, 7)}. Verificações neutras/ignoradas (como Supabase Preview SKIPPED) não contam como aprovação.`,
+    };
+  }
+
+  if (['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(matchingRun.status)) {
+    console.log(`[INFO] Aguardando conclusão de ${EXPECTED_CI_WORKFLOW_NAME} (run #${matchingRun.databaseId})...`);
+    runTool('gh', ['run', 'watch', String(matchingRun.databaseId), '--exit-status'], {
+      passthrough: true,
+      allowFailure: true,
+    });
+    const viewRes = runTool(
+      'gh',
+      ['run', 'view', String(matchingRun.databaseId), '--json', 'databaseId,headSha,status,conclusion,name,url'],
+      { captureOnly: true, allowFailure: true }
+    );
+    if (viewRes.status === 0 && viewRes.stdout.trim()) {
+      try {
+        matchingRun = JSON.parse(viewRes.stdout.trim());
+      } catch {
+        // mantém última leitura
+      }
+    }
+  }
+
+  if (matchingRun.status === 'completed' && matchingRun.conclusion === 'success') {
+    return {
+      ok: true,
+      status: 'approved',
+      run: matchingRun,
+      detail: `${EXPECTED_CI_WORKFLOW_NAME} aprovado (${matchingRun.url}).`,
+    };
+  }
+
+  return {
+    ok: false,
+    status: 'failed',
+    run: matchingRun,
+    detail: `${EXPECTED_CI_WORKFLOW_NAME} não aprovado: status=${matchingRun.status}, conclusion=${matchingRun.conclusion || 'N/D'} (${matchingRun.url || 'sem URL'}).`,
+  };
 }
 
 export function isValidConventionalCommit(message) {

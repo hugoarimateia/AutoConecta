@@ -1,18 +1,19 @@
 # Relatório de Auditoria CI/CD e Segurança Colaborativa — AutoConecta V4.1
 
 **Data da última atualização:** 17/12/2026  
-**Repositório:** `https://github.com/hugoarimateia/AutoConecta.git`  
-**Branch auditada:** `develop` (`7787686`, PR `#1` e PR `#2` integrados) + automação V4.1 (`chore/v4-1-continuous-release`)
+**Repositório:** `https://github.com/hugoarimateia/AutoConecta.git` (`default_branch: main`)  
+**Branch auditada:** `develop` (`5310c31`, PRs `#1`, `#2` e `#3` integrados) + endurecimento do pipeline em `chore/v4-1-release-hardening`
 
 ---
 
-## 1. Diagnóstico Real do Repositório, Plano GitHub Free e GitHub Education
+## 1. Diagnóstico Real do Repositório, Plano GitHub Free e Execuções Actions
 
 | Item Verificado | Estado Observado | Impacto na Segurança |
 | :--- | :--- | :--- |
-| **Visibilidade e Pull Requests** | **Privado** (`PR #1` integrado em `7fc3bdc`; `PR #2` V4.0 integrado em `8b33422`). | Requer autenticação para leitura e revisão colaborativa. |
-| **Plano GitHub atual vs. GitHub Education** | Repositório privado em **GitHub Free**. O **GitHub Student Developer Pack** (`hugoarimateia` / UEPB) foi **aprovado em 16/12/2026**, com previsão de liberação dos benefícios em **19/12/2026**. | Até a liberação efetiva dos recursos Pro, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório; `STAGING_DEPLOY_ENABLED` permanece `false`. |
-| **Modelo Único de Publicação (V4.1)** | Automação local coordenada (`npm run release:staging`) operando no `--mode local` com `ci.yml` validando PRs; suporte nativo a `--mode github-cd` preparado para pós-19/12/2026. | Mantém **zero secrets privilegiados** no CI de PR, evita deploys concorrentes entre Cloudflare Workers Builds e GitHub Actions e garante confirmação explícita do SHA em `origin/develop`. |
+| **GitHub CLI (`gh`) & Pull Requests** | **`gh 2.108.0` autenticado** via `keyring` (`hugoarimateia`). `PR #1` (`7fc3bdc`), `PR #2` (`8b33422`) e `PR #3` (`5310c31`) integrados em `develop`. | Permite abertura automática de PRs, inspeção de `ci.yml` e retomada controlada sem expor tokens no workspace/logs. |
+| **Execução real de `.github/workflows/ci.yml`** | Consulta direta à API (`gh api repos/hugoarimateia/AutoConecta/actions/runs`) retornou **`total_count: 0`**. Nos PRs `#1`–`#3`, apenas `Supabase Preview (SKIPPED)` apareceu como check concluído. | **Risco corrigido na V4.1:** scripts de release/deploy agora exigem conclusão `success` explícita do workflow `CI — Validação e Testes Integrados` (`ci.yml`), recusando tratar `Supabase Preview (SKIPPED)` como CI aprovado. |
+| **Plano GitHub atual vs. GitHub Education** | **GitHub Student Developer Pack** (`hugoarimateia` / UEPB) **aprovado em 16/12/2026**, com liberação prevista dos recursos Pro em **19/12/2026**. | Enquanto o Pro não ativa completamente e não houver revisão das proteções de branch/Environment, `STAGING_DEPLOY_ENABLED` permanece `false`. |
+| **Modelo Único de Publicação (V4.1 Hardening)** | Orquestrador `release-staging.mjs` com lock exclusivo (`.wrangler/staging-release.lock`), checagem de runs ativos em `deploy-staging.yml`, detecção de mudanças DB/Edge em todo o diff e skip idempotente para commits não-runtime. | Impede publicações concorrentes, evita deploy de código não revisado/sem CI e bloqueia alterações indevidas de banco/produção. |
 
 ---
 

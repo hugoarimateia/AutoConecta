@@ -20,11 +20,13 @@ npm run validate  ──(falhou?)──► Corrige antes de versionar
    │ OK
    ▼
 npm run release:staging -- --files <...> --message "<tipo>(escopo): resumo"
+   ├─► Trava concorrente (.wrangler/staging-release.lock) + proteção anti-produção
+   ├─► Verificação do diff completo contra mudanças em DB / Edge Functions
    ├─► Commit seletivo (sem `git add .`) + git push (sem `--force`)
-   ├─► PR para develop + CI GitHub Actions (Postgres 17 + Playwright + API)
-   │     └─► Se `gh` não autenticado ou revisão pendente: pausa controlada com link do PR
-   ├─► Pós-merge em develop: `git checkout develop && git pull --ff-only origin develop`
-   ├─► Deploy exclusivo `--env staging` (`autoconecta-staging`, preserva secrets/Hyperdrive)
+   ├─► PR automático via `gh` para develop + exigência real de `ci.yml` (`success`)
+   │     └─► Se CI ausente/reprovado ou revisão pendente: grava estado e pausa sem bypass
+   ├─► Pós-merge: sincroniza develop ANTES de validar (`--continue-after-merge` seguro)
+   ├─► Deploy idempotente em `--env staging` (dispensa republicação se sem mudança runtime)
    └─► `npm run health:staging` (GET /, /api/health, SPA fallback, 404 JSON)
 ```
 
@@ -37,8 +39,8 @@ npm run release:staging -- --files <...> --message "<tipo>(escopo): resumo"
 | Comando | Script | Finalidade |
 | :--- | :--- | :--- |
 | `npm run validate` | [`scripts/validate.mjs`](../scripts/validate.mjs) | Roda varredura de segredos (código + `.env` + `frontend/dist`), `typecheck`, `build`, `audit:all`, `test:ratelimit` (`6/6`) e `wrangler deploy --env staging --dry-run`. |
-| `npm run release:staging` | [`scripts/release-staging.mjs`](../scripts/release-staging.mjs) | Orquestra o ciclo completo de 17 etapas em staging. Aceita `--dry-run`, `--files`, `--message`, `--pr-title`, `--mode local\|github-cd` e `--continue-after-merge`. |
-| `npm run deploy:staging` | [`scripts/deploy-staging.mjs`](../scripts/deploy-staging.mjs) | Confirma conta Cloudflare, secrets, workspace limpo e `HEAD === origin/develop`, registra versão anterior em `.wrangler/staging-deploy-history.json`, publica `--env staging` e valida `health:staging`. Aceita `--dry-run`. |
+| `npm run release:staging` | [`scripts/release-staging.mjs`](../scripts/release-staging.mjs) | Orquestra o fluxo completo com trava de concorrência, PR via `gh`, exigência de `ci.yml` aprovado, retomada segura (`--continue-after-merge`) e registro em `.wrangler/staging-release-state.json`. Aceita `--dry-run`, `--files`, `--message`, `--pr-title`, `--mode local\|github-cd` e `--force-redeploy`. |
+| `npm run deploy:staging` | [`scripts/deploy-staging.mjs`](../scripts/deploy-staging.mjs) | Confirma trava exclusiva, PR integrado + `ci.yml` aprovado, conta Cloudflare, 5 secrets, workspace limpo e `HEAD === origin/develop`, evita republicação desnecessária de commits não-runtime (`--force-redeploy` opcional), grava histórico em `.wrangler/staging-deploy-history.json` e valida `health:staging`. |
 | `npm run health:staging` | [`scripts/health-staging.mjs`](../scripts/health-staging.mjs) | Valida conteúdo de `/`, `/api/health` (`status=ok`, `database=connected`), fallback SPA e 404 JSON com timeout (`10s`), retries e suporte adaptativo a Cloudflare Access. |
 | `npm run rollback:staging` | [`scripts/rollback-staging.mjs`](../scripts/rollback-staging.mjs) | Lista versões de `autoconecta-staging`, identifica a versão estável anterior (ou `--version <uuid>`), exige digitar `CONFIRMAR`, reverte apenas o Worker e valida `health:staging`. |
 

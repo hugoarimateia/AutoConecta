@@ -2,6 +2,14 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [4.1.0] — 2026-12-17 (Consolidação da Automação Contínua, Hardening e Auditoria Pública)
+
+### Corrigido e Endurecido
+- **Fluxo `--continue-after-merge` e branches integradas ([`scripts/release-staging.mjs`](scripts/release-staging.mjs)):** corrigido bloqueio anterior quando a branch integrada estava atrás de `develop`; o script reconhece PRs já mergeados via `gh`/Git, sincroniza `develop` antes de rodar `npm run validate`, grava estado de pausa/falha em `.wrangler/staging-release-state.json` e verifica mudanças em `supabase/migrations/` e `supabase/functions/` em todo o diff da branch.
+- **Verificação estrita de CI, anti-concorrência e idempotência ([`scripts/lib/release-utils.mjs`](scripts/lib/release-utils.mjs), [`scripts/deploy-staging.mjs`](scripts/deploy-staging.mjs)):** adicionado lock atômico (`.wrangler/staging-release.lock`), checagem de runs ativos em `deploy-staging.yml`, exigência explícita de conclusão `success` em `CI — Validação e Testes Integrados` (`ci.yml`, sem confundir `Supabase Preview SKIPPED` com aprovação) e prevenção de republicação desnecessária quando não há alterações em `backend/`, `frontend/`, `wrangler.jsonc` ou `package*.json` (`--force-redeploy` opcional).
+- **Testes integrados com `.env` local seguro ([`scripts/test-api.mjs`](scripts/test-api.mjs)):** adicionado carregamento opcional de variáveis `DEMO_*_PASSWORD` do `.env` local (sem sobrescrever ambiente existente nem expor credenciais).
+- **Auditoria de Segurança & Privacidade em Staging (`4d1271a8-a9c0-4e49-abbd-6932893c9ec0`):** validados ao vivo isolamento de e-mails/telefones nos endpoints públicos, bloqueio de cadastro `ADMIN` (`400`), RBAC backend `403` em `/api/admin/*` e Storage `401`/`403`; documentado em [`docs/SEGURANCA.md`](docs/SEGURANCA.md) procedimento seguro para futura rotação autorizada de `admin@autoconecta.test` + `JWT_SECRET`.
+
 ## [4.1.0-infra] — 2026-12-17 (Automação Contínua de Homologação e Fluxo de Release)
 
 ### Adicionado
