@@ -45,7 +45,9 @@ npx wrangler deployments list --env staging
 npx wrangler rollback <VERSION_ID_ESTAVEL> --env staging
 ```
 
-> **Compatibilidade com Durable Objects (`AuthRateLimiterDO`):** O binding `AUTH_RATE_LIMITER_DO` foi introduzido na migration `v1` (`new_sqlite_classes`) a partir do `Version ID 53b03837-5b73-4647-84d9-9b289de0ef08`. Ao reverter para uma versão anterior (ex.: `49dcb5c0-980c-4c97-b017-785903c11aef` que não declarava `AuthRateLimiterDO`), valide as regras de migration de Durable Objects da Cloudflare antes do rollback; para manter o rate limiter ativo durante correções funcionais, prefira reverter no Git com `git revert <SHA>` e republicar uma nova versão.
+> **Compatibilidade com Durable Objects e Piso Mínimo Seguro pós-rotação (`JWT_SECRET` V4.1.3):**
+> - **Piso mínimo seguro (`fd84e065-da41-4e94-b75d-bf05e62c3eba`):** na Cloudflare, `wrangler secret put JWT_SECRET --env staging` gera uma nova versão do Worker com o novo secret, enquanto versões anteriores mantêm o snapshot antigo de `JWT_SECRET`. Portanto, **nunca** execute `wrangler rollback` para versões anteriores a **`fd84e065-da41-4e94-b75d-bf05e62c3eba`** (`2026-12-17T23:07:09Z`); caso precise desfazer código anterior a essa marca, use **`git revert <SHA>` + `npm run deploy:staging`** para preservar o `JWT_SECRET` rotacionado.
+> - **Durable Objects (`AuthRateLimiterDO`):** o binding `AUTH_RATE_LIMITER_DO` foi introduzido na migration `v1` (`new_sqlite_classes`) a partir do `Version ID 53b03837-5b73-4647-84d9-9b289de0ef08`. Ao reverter código no Git, valide que `AuthRateLimiterDO` e `wrangler.jsonc` permaneçam compatíveis.
 
 Após qualquer rollback, valide imediatamente:
 1. `GET /api/health` → HTTP `200` com `"database":"connected"`.

@@ -2,6 +2,17 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [4.1.3] — 2026-12-17 (CI Real Aprovado no PR #4 e Rotação de Credenciais em Homologação)
+
+### Segurança e Homologação (`staging`)
+- **Rotação das 10 contas demonstrativas oficiais em `tuxqikpnzzpcnxkpupru`:** atualização atômica apenas dos hashes `bcrypt` (`10 rounds`) em `public.usuarios.senha_hash` com senhas CSPRNG exclusivas por perfil (armazenadas somente no `.env` e `DEMO_CREDENTIALS.local.md` ignorados pelo Git), preservando todos os `40` registros e `6` contas manuais sem executar `db:seed` ou resets.
+- **Rotação de `JWT_SECRET` em `autoconecta-staging`:** gerou o `Version ID` **`fd84e065-da41-4e94-b75d-bf05e62c3eba`** (registrado como **piso mínimo seguro de rollback**; não utilizar `wrangler rollback` para versões anteriores). Validada invalidação imediata da sessão pré-rotação (`HTTP 401`), rejeição das senhas antigas (`401`), `verify:demo-accounts` (`10/10 [OK]`), CSRF (`403`), RBAC (`403`) e Storage privado (`401`/`403`/`200`).
+- **Hardening de Rate Limiting em Node ([`backend/src/middlewares/ratelimit.middleware.ts`](backend/src/middlewares/ratelimit.middleware.ts)):** commit `9d24483` passa a usar `req.socket?.remoteAddress` no runtime Node direto, impedindo contorno do limite por `X-Forwarded-For` sobre `trust proxy`.
+
+### CI/CD e Integração (`PR #4` → `develop` `6bad9ce`)
+- **Execução real e aprovação de `.github/workflows/ci.yml`:** corrigido `vite preview` fora de `frontend/` (`91700a7`, após run `50173768474`) e `SEC-RATELIMIT-BYPASS` (`9d24483`, após run `50176958063`), obtendo **`15/15` etapas aprovadas** (`Playwright 16/16`, `verify:demo-accounts 10/10`, `test-api.mjs 30/30` e Workers dry-run) no run `50178134932` (PR `#4`) e `50178733299` (`develop`), com merge em `6bad9ce` e deploy de runtime `6bbd799f-e324-4356-a9ba-fbc475c1f402`.
+- **Produção, visibilidade e acesso:** `main` (`49d56af`), `autoconecta-prod`, `jwwvzhmxciiyvfzscgjo` e `STAGING_DEPLOY_ENABLED=false` permanecem intocados; repositório segue `public` aguardando alteração manual pelo proprietário.
+
 ## [4.1.0] — 2026-12-17 (Consolidação da Automação Contínua, Hardening e Auditoria Pública)
 
 ### Corrigido e Endurecido
