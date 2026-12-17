@@ -9,7 +9,7 @@ Este guia descreve a criação e operação dos ambientes **Homologação (`stag
 | Recurso | Homologação (`staging`) | Produção (`production`) |
 | :--- | :--- | :--- |
 | **Branch GitHub** | `develop` | `main` |
-| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: 53b03837-5b73-4647-84d9-9b289de0ef08`) | `autoconecta-prod` (**não publicado**) |
+| **Cloudflare Worker** | `autoconecta-staging` (`Version ID: bf0801c0-02eb-4224-b883-f40a0a90fbcf`) | `autoconecta-prod` (**não publicado**) |
 | **Durable Object** | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) | `AuthRateLimiterDO` (`new_sqlite_classes`, tag `v1`) |
 | **Hyperdrive Config** | `autoconecta-staging-db` (`e21409d1c3e64629bb91335844e15943`) | `autoconecta-prod-db` (`REPLACE_WITH_PROD_HYPERDRIVE_ID`) |
 | **Projeto Supabase** | `tuxqikpnzzpcnxkpupru` | `jwwvzhmxciiyvfzscgjo` (**intocado**) |
@@ -82,7 +82,21 @@ npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
      - **Allow (Humanos):** e-mails autorizados da equipe/UEPB (`hugo.arimateia@aluno.uepb.edu.br`, orientador/colegas).
      - **Service Auth (Automação):** regra exigindo o *Service Token* criado acima (para Playwright, `test-api.mjs`, `verify-demo-accounts.mjs` e smoke tests CI enviando `CF-Access-Client-Id` + `CF-Access-Client-Secret`).
   3. Valide primeiro com o Service Token antes de restringir totalmente a aplicação.
-- **Mantenha Workers Builds nativo desativado** na Cloudflare para que não haja corrida entre deploys do Cloudflare Git e do GitHub Actions.
+- **Mantenha Workers Builds nativo desativado** na Cloudflare para que não haja corrida entre deploys do Cloudflare Git e do GitHub Actions ou CLI autenticada.
+
+### 3.1. Automação Contínua de Homologação (V4.1+)
+
+Para padronizar validação, deploy, health check e rollback em Windows, Linux e macOS sem depender de comandos ad hoc:
+
+```bash
+npm run validate                                                # Segredos + typecheck + build + audit + ratelimit + dry-run staging
+npm run release:staging -- --files <arq1,arq2> --message "..."  # Fluxo completo (commit seletivo -> PR/CI -> develop -> staging + health)
+npm run deploy:staging                                          # Publica exclusivamente --env staging a partir de develop sincronizada e limpa
+npm run health:staging                                          # Valida /, /api/health (database=connected), SPA fallback e 404 JSON
+npm run rollback:staging                                        # Restaura versão anterior do Worker após confirmação explícita (não altera DB)
+```
+
+Consulte detalhes em [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOLVIMENTO_CONTINUO.md) e [`AGENTS.md`](../AGENTS.md). O histórico local de versões publicadas/revertidas fica registrado automaticamente em `.wrangler/staging-deploy-history.json` (não versionado).
 
 ---
 
@@ -90,10 +104,13 @@ npx wrangler secret put AUTH_HASH_INTERNAL_SECRET --env staging
 
 1. **Rollback imediato do Worker (sem alterar banco):**
    ```bash
-   npx wrangler deployments list --env staging
-   npx wrangler rollback <VERSION_ID_ESTAVEL> --env staging
+   # Modo assistido (identifica a versão anterior, exige confirmação "CONFIRMAR" e valida health:staging)
+   npm run rollback:staging
+
+   # Ou especifique o Version ID desejado
+   npm run rollback:staging -- --version 8510ad40-aed0-4c27-a8d5-5a0826ddb982
    ```
-   *(Ex.: versão anterior registrada `49dcb5c0-980c-4c97-b017-785903c11aef` antes de `53b03837-5b73-4647-84d9-9b289de0ef08` — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
+   *(Histórico recente em staging: `bf0801c0-02eb-4224-b883-f40a0a90fbcf` ← `8510ad40-aed0-4c27-a8d5-5a0826ddb982` ← `53b03837-5b73-4647-84d9-9b289de0ef08` V3.7 — atenção para compatibilidade da migration `v1` do Durable Object antes de reverter código).*
 2. **Rollback no Git / GitHub:**
    ```bash
    git revert <COMMIT_PROBLEMATICO>

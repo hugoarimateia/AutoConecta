@@ -2,7 +2,7 @@
 
 Este documento padroniza a configuração local e o fluxo diário de colaboração da equipe **AutoConecta (UEPB)** em **Windows, Linux e macOS**.
 
-> **Atenção importante sobre branches:** As alterações da arquitetura cloud V2.0/V3.5 estão na branch `chore/cloud-integration` e dependem do merge do Pull Request `chore/cloud-integration → develop` para chegarem oficialmente em `develop` (`49d56af` atualmente). Os novos desenvolvedores devem iniciar o clone após o merge desse PR em `develop` (ou fazer checkout em `chore/cloud-integration` caso precisem validar antes do merge).
+> **Fluxo contínuo ativo (V4.1+):** A arquitetura cloud V2.0–V4.0 já está integrada em `develop` (`autoconecta-staging`). Toda nova tarefa deve nascer em uma branch nova a partir de `develop` (`feature/*`, `fix/*`, `chore/*`) — nunca reutilize a branch antiga `feature/v4-design-system`. Consulte [`AGENTS.md`](../AGENTS.md) e [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](./FLUXO_DESENVOLVIMENTO_CONTINUO.md).
 
 ---
 
@@ -88,10 +88,17 @@ npm run db:seed
   ```
 - **Validação obrigatória antes de abrir Pull Request:**
   ```bash
-  npm run typecheck
-  npm run build
-  npm run test:ratelimit
-  npx wrangler deploy --env="" --dry-run --outdir .wrangler/dry-run
+  npm run validate
+  ```
+  *(Executa varredura de segredos, `typecheck`, `build`, varredura de `frontend/dist`, `audit:all`, `test:ratelimit` e `wrangler deploy --env staging --dry-run`.)*
+- **Fluxo completo de release em homologação (após concluir a tarefa):**
+  ```bash
+  npm run release:staging -- --files <arq1,arq2> --message "feat(ui): sua entrega"
+  ```
+  *(Se o GitHub CLI `gh` estiver instalado e autenticado com `gh auth login`, cria/acompanha o PR e CI automaticamente; caso contrário, exibe o link exato para abrir o PR e retoma com `npm run release:staging -- --continue-after-merge` após o merge.)*
+- **Health check público de homologação:**
+  ```bash
+  npm run health:staging
   ```
 - **Suíte completa da API e Playwright E2E headless:**
   ```bash

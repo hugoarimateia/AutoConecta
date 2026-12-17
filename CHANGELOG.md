@@ -2,6 +2,22 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [4.1.0-infra] — 2026-12-17 (Automação Contínua de Homologação e Fluxo de Release)
+
+### Adicionado
+- **Módulo compartilhado multiplataforma (`scripts/lib/release-utils.mjs`):** execução segura de subprocessos (`git`, `wrangler`, `npm`, `gh`) em Windows/Linux/macOS, parser JSONC seguro, mascaramento de secrets (`[REDACTED]`), bloqueio rígido contra execução em produção e registro de histórico de deploys em `.wrangler/staging-deploy-history.json`.
+- **Comandos permanentes em `package.json`:**
+  - `npm run validate` ([`scripts/validate.mjs`](scripts/validate.mjs)): varredura de segredos (código + `.env` + `frontend/dist`), `typecheck`, `build`, `audit:all`, `test:ratelimit` (`6/6`) e `wrangler deploy --env staging --dry-run`.
+  - `npm run release:staging` ([`scripts/release-staging.mjs`](scripts/release-staging.mjs)): orquestra fluxo de 17 etapas em staging (checks Git, validação, commit seletivo sem `git add .`, push sem `--force`, PR/CI em `develop`, deploy staging e health check; suporta `--dry-run`, `--mode local|github-cd` e `--continue-after-merge`).
+  - `npm run deploy:staging` ([`scripts/deploy-staging.mjs`](scripts/deploy-staging.mjs)): valida conta Cloudflare, 5 secrets, workspace limpo e `HEAD === origin/develop`, registra versão anterior e publica `--env staging` seguido de health check.
+  - `npm run health:staging` ([`scripts/health-staging.mjs`](scripts/health-staging.mjs)): valida `/`, `/api/health` (`database: connected`), fallback SPA e 404 JSON com detecção adaptativa de Cloudflare Access (`200` público ou `Service Token` restrito à origem HTTPS).
+  - `npm run rollback:staging` ([`scripts/rollback-staging.mjs`](scripts/rollback-staging.mjs)): lista versões, identifica a versão anterior, exige confirmação explícita (`CONFIRMAR`) e executa `wrangler rollback --env staging` (apenas Worker, sem reverter banco) seguido de `health:staging`.
+- **Regras permanentes e guia contínuo:** [`GEMINI.md`](GEMINI.md), [`AGENTS.md`](AGENTS.md) e [`docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md`](docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md).
+
+### Observações Operacionais e Segurança
+- **Cloudflare Access em Staging:** verificado estado ao vivo em `https://autoconecta-staging.hugo-arimateia.workers.dev` com `GET /` e `GET /api/health` retornando `HTTP 200` anonimamente (acesso principal simplificado pelo proprietário; suporte a Service Token preservado para rotas/ambientes protegidos). Documentado alerta de risco sobre credencial demonstrativa administrativa previsível e preservação de contas manuais em URL pública.
+- **Produção e GitHub Education:** `main` (`49d56af`), `autoconecta-prod`, `jwwvzhmxciiyvfzscgjo` e `STAGING_DEPLOY_ENABLED=false` permanecem intocados aguardando liberação do GitHub Student Developer Pack (`19/12/2026`).
+
 ## [4.0.0] — 2026-12-16 / 2026-12-17 UTC (Integrada em `develop` via PR `#2` e Homologada Online)
 
 ### Adicionado e Homologado em Staging (`bf0801c0-02eb-4224-b883-f40a0a90fbcf`)
