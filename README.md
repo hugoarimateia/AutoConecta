@@ -67,6 +67,11 @@ npm run deploy:dry-run       # Valida bundle Workers + Assets + bindings sem pub
 | `npm run env:check` | Valida Node, npm, Git, Docker, Supabase CLI, `.env` e `.dev.vars` |
 | `npm run typecheck` | Verificação TypeScript estrita (`backend` + `frontend`) |
 | `npm run build` | Compila `backend/dist` e `frontend/dist` |
+| `npm run validate` | Pipeline completo de validação (segredos + typecheck + build + audit + `test:ratelimit` + dry-run staging) |
+| `npm run release:staging` | Fluxo contínuo de 17 etapas (checks Git → validação → commit seletivo → PR/CI → `develop` → staging + health) |
+| `npm run deploy:staging` | Publica exclusivamente `--env staging` (`autoconecta-staging`) a partir de `develop` sincronizada e limpa |
+| `npm run health:staging` | Health check não destrutivo de staging (`/`, `/api/health`, SPA fallback e 404 JSON) |
+| `npm run rollback:staging` | Reverte apenas o Worker `autoconecta-staging` após confirmação explícita (sem alterar PostgreSQL) |
 | `npm run db:migrate` | Aplica `supabase/migrations/*.sql` em `DATABASE_URL` (com guarda anti-remoto/produção) |
 | `npm run db:seed` | Popula dados demonstrativos usando `DEMO_*_PASSWORD` (preserva `senha_hash` existente e bloqueia produção) |
 | `npm run dev:worker` | Sobe o Worker full-stack local no `workerd` (`http://localhost:8787`) |
@@ -92,6 +97,7 @@ Nenhuma senha é gravada no código-fonte ou no bundle público; o `seed.ts` lê
 
 ## Documentação Técnica, Cloud e Design System V4.0
 
+- [**Fluxo Contínuo & Regras de Entrega V4.1 (`FLUXO_DESENVOLVIMENTO_CONTINUO.md`)**](docs/FLUXO_DESENVOLVIMENTO_CONTINUO.md) · [**`AGENTS.md`**](AGENTS.md)
 - [**Design System V4.0 (`DESIGN_SYSTEM_V4.md`)**](docs/DESIGN_SYSTEM_V4.md)
 - [**Identidade Visual V4.0 (`IDENTIDADE_VISUAL_V4.md`)**](docs/IDENTIDADE_VISUAL_V4.md)
 - [**Relatório de Implementação V4.0 (`RELATORIO_IMPLEMENTACAO_V4.md`)**](docs/RELATORIO_IMPLEMENTACAO_V4.md)

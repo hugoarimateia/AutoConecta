@@ -1,8 +1,8 @@
-# Relatório de Auditoria CI/CD e Segurança Colaborativa — AutoConecta V3.5
+# Relatório de Auditoria CI/CD e Segurança Colaborativa — AutoConecta V4.1
 
-**Data:** 16/12/2026  
+**Data da última atualização:** 17/12/2026  
 **Repositório:** `https://github.com/hugoarimateia/AutoConecta.git`  
-**Branch auditada:** `chore/cloud-integration`  
+**Branch auditada:** `develop` (`7787686`, PR `#1` e PR `#2` integrados) + automação V4.1 (`chore/v4-1-continuous-release`)
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Item Verificado | Estado Observado | Impacto na Segurança |
 | :--- | :--- | :--- |
-| **Visibilidade e Pull Requests** | **Privado** (`PR #1` integrado em `develop` via `7fc3bdc`; nova entrega V4.0 aberta na branch `feature/v4-design-system`). | Requer autenticação para leitura e revisão colaborativa. |
-| **Plano GitHub atual vs. GitHub Education** | Repositório privado atualmente em **GitHub Free**. A solicitação do **GitHub Student Developer Pack** (UEPB / `hugoarimateia`) foi **aprovada em 16/12/2026**, com previsão de liberação dos benefícios estudantis em **19/12/2026**. | Até a liberação efetiva dos recursos Pro, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório; `STAGING_DEPLOY_ENABLED` permanece `false`. |
-| **Decisão de segurança provisória** | Manter `.github/workflows/ci.yml` **sem secrets privilegiados**, manter `STAGING_DEPLOY_ENABLED=false` e preservar deploys remotos sob controle manual do proprietário até a aprovação do GitHub Student Developer Pack e revisão das proteções. | Garante zero exposição de credenciais administrativas de staging ou produção através de PRs. |
+| **Visibilidade e Pull Requests** | **Privado** (`PR #1` integrado em `7fc3bdc`; `PR #2` V4.0 integrado em `8b33422`). | Requer autenticação para leitura e revisão colaborativa. |
+| **Plano GitHub atual vs. GitHub Education** | Repositório privado em **GitHub Free**. O **GitHub Student Developer Pack** (`hugoarimateia` / UEPB) foi **aprovado em 16/12/2026**, com previsão de liberação dos benefícios em **19/12/2026**. | Até a liberação efetiva dos recursos Pro, `CODEOWNERS` e `workflow_dispatch` atuam como convenções, **não** como bloqueio técnico obrigatório; `STAGING_DEPLOY_ENABLED` permanece `false`. |
+| **Modelo Único de Publicação (V4.1)** | Automação local coordenada (`npm run release:staging`) operando no `--mode local` com `ci.yml` validando PRs; suporte nativo a `--mode github-cd` preparado para pós-19/12/2026. | Mantém **zero secrets privilegiados** no CI de PR, evita deploys concorrentes entre Cloudflare Workers Builds e GitHub Actions e garante confirmação explícita do SHA em `origin/develop`. |
 
 ---
 
