@@ -26,7 +26,9 @@ export function authRateLimiter(maxRequests = 15, windowMs = 60_000) {
       return;
     }
 
-    const trustedIp = (req.ip || req.socket?.remoteAddress || 'local').trim();
+    // Em ambiente Node direto (local/CI), ignora X-Forwarded-For/req.ip (spoofável com trust proxy)
+    // e usa o endereço real do socket TCP (no Workers, worker.ts já usa exclusivamente cf-connecting-ip).
+    const trustedIp = (req.socket?.remoteAddress || req.ip || 'local').trim();
     const action = req.path.includes('register') ? 'register' : 'login';
     const ipHash = sha256(trustedIp);
 
