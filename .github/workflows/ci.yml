@@ -169,12 +169,20 @@ jobs:
           }
 
           start_api
-          npx --prefix frontend vite preview --host 127.0.0.1 --port 4173 &
+          (cd frontend && exec ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173) &
           WEB_PID=$!
+          WEB_READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4173/login > /dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:4173/login > /dev/null; then
+              WEB_READY=1
+              break
+            fi
             sleep 1
           done
+          if [ "$WEB_READY" != "1" ]; then
+            echo "Frontend Vite preview não respondeu com HTTP 200 em /login"
+            exit 1
+          fi
 
           E2E_BASE_URL=http://127.0.0.1:4173 npm run test:e2e
           restart_api
