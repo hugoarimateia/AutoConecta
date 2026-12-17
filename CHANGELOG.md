@@ -2,9 +2,12 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
-## [4.0.0-rc] — 2026-12-16 (Design System, Identidade Visual e Hardening Access em `feature/v4-design-system`)
+## [4.0.0] — 2026-12-16 / 2026-12-17 UTC (Integrada em `develop` via PR `#2` e Homologada Online)
 
-### Adicionado
+### Adicionado e Homologado em Staging (`bf0801c0-02eb-4224-b883-f40a0a90fbcf`)
+- **Publicação Real em Homologação (`ac4cf5d` / `8b33422`):** PR `#2` integrado em `develop` (`8b33422`), correção de hierarquia de cabeçalho em `AppShell.tsx` (`ac4cf5d`) e deploy manual validado em `https://autoconecta-staging.hugo-arimateia.workers.dev` (`Version ID: bf0801c0-02eb-4224-b883-f40a0a90fbcf`, `5` secrets preservados, Hyperdrive `verify-full` e Supabase PostgreSQL 17 `ACTIVE_HEALTHY`).
+- **Validação Real Sem Mocks:** `12/12` Playwright E2E (`autoconecta.spec.ts` Desktop + Mobile), `31/31` API/Segurança/Concorrência/Rate-Limit Recovery (`scripts/test-api.mjs`), `10/10` contas demo + `6` contas manuais preservadas (`verify:demo-accounts`), `24` rotas navegadas e `12` screenshots reais em `docs/evidencias/staging-v4/`.
+- **Cloudflare Access `Service Auth` Validado:** requisições anônimas retornam `302` e Service Token retorna `200 OK` + `"database":"connected"`.
 - **Design System V4.0 & Temas Light/Dark WCAG AA:** `frontend/index.html` com script anti-FOUC e `Plus Jakarta Sans`, `tokens.css`, `global.css`, `ThemeContext`, `ToastContext` e 17 módulos reutilizáveis em `frontend/src/components/ui/` (`BrandLogo`, `Button`, `Card`, `DashboardStat`, `DataTable`, `Drawer`, `FormControls`, `Stepper`, `Tabs`, `ThemeSwitcher`, etc.).
 - **Ativos de Marca Oficiais (`4ff745c`):** pacote copiado em `docs/referencias-v4/` e logotipos transparentes RGBA (`logo-light-surface`, `logo-dark-surface`, `logo-pill-yellow`, `symbol-*`) e favicons em `frontend/public/`.
 - **Landing Page & Fluxos Redesenhados (`dd40784`–`1ebac3f`):** nova `LandingPage.tsx` em `/`, `LoginPage.tsx` em 2 colunas, `RegisterPage.tsx` e `BookLessonPage.tsx` com `Stepper` de 3 etapas, `SearchInstructorsPage.tsx` com filtros colapsáveis em `Drawer` + `FilterChip` (`UX-02`), `AppShell.tsx` com drawer completo no mobile/tablet (`UX-01`), `DemoMap.tsx` por coordenadas relativas (`UX-07`) e `DataTable` com busca/paginação nos painéis admin (`UX-08`).

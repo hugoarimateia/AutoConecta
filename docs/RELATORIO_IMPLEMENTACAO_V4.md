@@ -1,8 +1,9 @@
 # Relatório de Implementação AutoConecta V4.0
 
-**Data:** 16/12/2026  
-**Branch:** `feature/v4-design-system` (a partir de `develop` em `7fc3bdc`)  
-**Escopo:** Fase Zero (Cloudflare Access hardening), Identidade Visual Oficial e Redesign Completo UI/UX (Ondas `V4.0-A` a `V4.0-F`)
+**Data:** 16/12/2026 (BRT) / 17/12/2026 (UTC)  
+**Branch integrada:** `feature/v4-design-system` → `develop` via PR `#2` (`8b33422`), com patch final de homologação em `ac4cf5d`  
+**Deploy em homologação:** `https://autoconecta-staging.hugo-arimateia.workers.dev` · `Version ID: bf0801c0-02eb-4224-b883-f40a0a90fbcf`  
+**Escopo:** Fase Zero (Cloudflare Access hardening), Identidade Visual Oficial, Redesign Completo UI/UX (Ondas `V4.0-A` a `V4.0-F`), Integração em `develop`, Deploy Staging e Validação Real End-to-End
 
 ---
 
@@ -30,6 +31,14 @@ Durante toda a execução da V4.0 permaneceram estritamente inalterados:
 | `669578b` | **V4.0-D (Jornada Instrutor)** | Redesign das 9 páginas de instrutor com remoção de `"MySQL"` em `InstructorFinancePage.tsx` (`UX-04`), preservação de `#doc-file` e fluxo privado em `InstructorCredentialsPage.tsx`, `Switch` e `DashboardStat` em `InstructorDashboardPage.tsx`/`InstructorVehiclesPage.tsx` e `ThemeSwitcher mode="full"` em `InstructorProfilePage.tsx`. |
 | `1ebac3f` | **V4.0-E (Painel Admin)** | Redesign das 7 páginas administrativas, substituição de `"MySQL"` em `AdminDashboardPage.tsx` (`UX-04`) e adoção de `DataTable` com busca instantânea e paginação (`UX-08`) em `AdminUsersPage.tsx`, `AdminBookingsPage.tsx`, `AdminPaymentsPage.tsx` e `AdminAuditPage.tsx`. |
 | `0996ee6` | **V4.0-F (QA, CSS & Evidências)** | Atualizado `autoconecta.spec.ts` para o cadastro em 3 etapas, criado `tests/e2e/v4-ui.spec.ts`, corrigido wrapping de badges e `min-width: 0` em grids a partir da captura em `320px` e gerados 15 screenshots Light/Dark em `docs/evidencias/ui-ux-v4/`. |
+| `8b33422` | **PR `#2` → `develop`** | Merge do Pull Request `#2` (`feature/v4-design-system` → `develop`) após checks do GitHub Actions. |
+| `ac4cf5d` | **Ajuste Pós-E2E Staging (`AppShell`)** | Substituído `<h2>` redundante na topbar desktop de `AppShell.tsx` por `<span>` estilizado, mantendo `<h1>` único por página (`12/12` em `autoconecta.spec.ts`) e republicado como `Version ID: bf0801c0-02eb-4224-b883-f40a0a90fbcf`. |
+
+---
+
+## 3. Prontidão para V4.1
+
+A base V4.0 está consolidada em `develop` e publicada em homologação sem alterações autônomas pendentes, pronta para receber refinamentos incrementais orientados pelo feedback presencial do proprietário (tipografia, espaçamentos, cores, componentes, animações, navegação, experiência mobile, dashboards, usabilidade e performance).
 
 ---
 
