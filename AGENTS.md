@@ -9,21 +9,21 @@ description: Contrato operacional permanente para agentes no repositório AutoCo
 Sempre que o proprietário solicitar uma implementação, correção ou melhoria no AutoConecta, a tarefa só é considerada concluída após:
 1. Implementar e revisar a alteração na branch de tarefa adequada (`feature/*`, `fix/*` ou `chore/*`, nunca na antiga `feature/v4-design-system` nem direto em `main`);
 2. Executar `npm run validate` (varredura de segredos, `typecheck`, `build`, `audit:all`, `test:ratelimit`, `wrangler deploy --env staging --dry-run`);
-3. Selecionar explicitamente **somente os arquivos da tarefa** (nunca `git add .`) e executar `npm run release:staging` (ou concluir via `--continue-after-merge` se o PR depender de aprovação/ação manual no GitHub);
-4. Confirmar `develop` sincronizada com `origin/develop`, Worker `autoconecta-staging` publicado (sem deploys concorrentes) e `npm run health:staging` aprovado.
+3. Selecionar explicitamente **somente os arquivos da tarefa** (nunca `git add .`) e executar `npm run release:staging` (`gh` CLI autenticado abre PR para `develop`, exige aprovação real de `CI — Validação e Testes Integrados` em `.github/workflows/ci.yml`, realiza merge em `develop`, sincroniza `develop`, evita republicação desnecessária ou publica `--env staging` e valida `npm run health:staging`);
+4. Confirmar `develop` sincronizada com `origin/develop`, ausência de deploy concorrente (`.wrangler/staging-release.lock`), Worker `autoconecta-staging` saudável e `npm run health:staging` aprovado.
 
-Não execute deploy a cada salvamento de arquivo: execute o fluxo de release ao término de cada tarefa completa. Não peça confirmação repetitiva para publicar rotineiramente em **staging**.
+Não execute deploy a cada salvamento de arquivo: execute o fluxo de release ao término de cada tarefa completa (`IMPLEMENTAÇÃO → VALIDAÇÃO → COMMIT → PUSH → PR → CI → MERGE → DEPLOY → HEALTH CHECK`). Não peça confirmação repetitiva para publicar rotineiramente em **staging**.
 
 ## 2. Gatilhos Obrigatórios de Interrupção (Pedir Intervenção)
 
 Pare imediatamente e solicite intervenção explícita do proprietário se houver:
 - **Falha de autenticação** (`wrangler whoami`, Git, `gh auth status` ou Cloudflare Access quando ativo);
 - **Conflito Git** ou divergência não fast-forward;
-- **CI reprovado** ou teste falhando;
-- **Revisão obrigatória** / ausência de `gh` autenticado para abertura ou merge de PR (nunca contornar proteções do repositório);
+- **CI reprovado ou ausente** (`.github/workflows/ci.yml` deve concluir com `success`; verificações neutras/ignoradas como `Supabase Preview SKIPPED` nunca contam como aprovação);
+- **Revisão obrigatória** ou proteção de branch bloqueando merge (nunca contornar proteções do repositório);
 - **Alteração de segurança** (Cloudflare Access, JWT, CSRF, CORS, secrets, rotação/redefinição de senhas);
-- **Operação destrutiva** (exclusão de dados, reset, limpeza de storage);
-- **Mudança de banco de dados ou Edge Function** (`supabase/migrations/*`, seeds ou `supabase/functions/auth-hash/*` exigem procedimento separado, backup e coordenação);
+- **Operação destrutiva** (exclusão/anonimização de dados, reset, limpeza de storage);
+- **Mudança de banco de dados ou Edge Function** no diff completo da tarefa (`supabase/migrations/*`, seeds ou `supabase/functions/auth-hash/*` exigem procedimento separado, backup, autorização e `--ack-db-change`);
 - **Custo financeiro** (planos pagos, Workers Paid, etc.);
 - **Publicação em produção** (`main`, `autoconecta-prod`, `--env production`, `jwwvzhmxciiyvfzscgjo`).
 
@@ -44,8 +44,8 @@ Pare imediatamente e solicite intervenção explícita do proprietário se houve
 | Comando | O que faz |
 | :--- | :--- |
 | `npm run validate` | Varredura de segredos + `typecheck` + `build` + scan de `frontend/dist` + `audit:all` + `test:ratelimit` + `wrangler deploy --env staging --dry-run`. |
-| `npm run release:staging` | Coordena o fluxo de 17 etapas (checks Git, `validate`, commit seletivo, push, PR/CI para `develop`, sync `develop`, deploy staging + health check). Suporta `--dry-run` e `--continue-after-merge`. |
-| `npm run deploy:staging` | Publica exclusivamente `--env staging` a partir de `develop` sincronizada e limpa, preservando secrets/bindings, gravando histórico em `.wrangler/staging-deploy-history.json` e rodando `health:staging`. Suporta `--dry-run`. |
+| `npm run release:staging` | Orquestra o ciclo contínuo completo (`lock` exclusivo, validação, commit seletivo, push, PR via `gh`, exigência de `ci.yml` aprovado, merge, sync `develop`, deploy idempotente + health check). Reconhece branches já integradas em `--continue-after-merge` e grava estado em `.wrangler/staging-release-state.json`. |
+| `npm run deploy:staging` | Exige `develop` limpa sincronizada com `origin/develop`, PR integrado + `ci.yml` aprovado, trava concorrente e evita republicação do mesmo código/docs sem mudança de runtime (salvo `--force-redeploy`). Grava histórico em `.wrangler/staging-deploy-history.json` e roda `health:staging`. |
 | `npm run health:staging` | Verifica `GET /` (HTML), `GET /api/health` (`200` + `database: connected`), SPA fallback e 404 JSON. Detecta automaticamente se Cloudflare Access exige ou não Service Token. |
 | `npm run rollback:staging` | Identifica a versão estável anterior de `autoconecta-staging`, avisa que **não** reverte o banco PostgreSQL, exige digitar `CONFIRMAR`, executa `wrangler rollback --env staging` e roda `health:staging`. Suporta `--dry-run` e `--version <uuid>`. |
 

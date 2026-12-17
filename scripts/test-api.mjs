@@ -2,6 +2,30 @@
  * Suíte automatizada de testes de integração, segurança e aceitação (TA01.1 a TA17.2 + RN02 Concorrência)
  * Executa requisições HTTP reais contra a API AutoConecta + PostgreSQL / Cloudflare Workers.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+
+function loadLocalDotEnvIfNeeded() {
+  const envPath = path.resolve(process.cwd(), '.env');
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!(key in process.env) && val) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadLocalDotEnvIfNeeded();
 
 const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3001/api';
 const ALLOWED_HTTPS_ORIGIN = (() => {

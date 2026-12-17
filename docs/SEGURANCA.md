@@ -57,3 +57,27 @@ Na V3.5, com a amostra ampliada para **`321` eventos reais em staging** (`271` H
 | **Alternativa A (Ativa em staging `tuxqikpnzzpcnxkpupru`)** | `AUTH_HASH_FUNCTION_URL` + `AUTH_HASH_INTERNAL_SECRET` chamam `supabase/functions/auth-hash` (`X-Internal-Auth` com `timingSafeEqual`, sem fallback local). | Preserva 100% dos hashes `bcrypt`, IDs internos, JWT `HttpOnly` e cookies na Cloudflare sem custo adicional. |
 | **Alternativa B** | Migrar autenticação para **Supabase Auth** (`usuarios.auth_user_id` ↔ `auth.users.id`). | Exige sincronização/redefinição de usuários e adaptação da gestão de sessão. |
 | **Plano Pago Cloudflare** | **Cloudflare Workers Paid** ($5/mês, até 30s de CPU por requisição HTTP). | Elimina risco de teto de CPU tanto para `pg`/Express quanto para hashing direto se desejado. |
+
+---
+
+## 3. Auditoria de Segurança do Ambiente Público de Homologação (V4.1 — 17/12/2026)
+
+Após a simplificação do acesso principal pelo proprietário (`https://autoconecta-staging.hugo-arimateia.workers.dev` respondendo `HTTP 200` anonimamente sem Cloudflare Access), foi executada auditoria real no código-fonte e contra os endpoints ativos em staging:
+
+| Controle Auditado | Resultado Verificado | Evidência / Observação |
+| :--- | :---: | :--- |
+| **Endpoints públicos (`/api/instrutores`, `/:id`, `/:id/avaliacoes`)** | **CONFORME** | Retornam apenas dados públicos comerciais; `0` e-mails, `0` telefones, `0` `senha_hash` e `0` números de autorização expostos. |
+| **Cadastro público (`POST /api/auth/register`)** | **CONFORME** | Schema Zod [`registerSchema`](../backend/src/validators/auth.validator.ts) restringe `perfil` a `CANDIDATO \| INSTRUTOR`. Tentativa de enviar `perfil: "ADMIN"` retornou `HTTP 400`. |
+| **RBAC backend (`/api/admin/*`)** | **CONFORME** | Middlewares [`requireAuth` e `requireRoles('ADMIN')`](../backend/src/middlewares/auth.middleware.ts) em [`admin.routes.ts`](../backend/src/routes/admin.routes.ts) bloquearam anônimo (`401`) e `CANDIDATO`/`INSTRUTOR` (`403`) em todos os `GET` e `PATCH` administrativos testados ao vivo. |
+| **Storage privado (`/api/documentos/12/download`)** | **CONFORME** | Retornou `401` anônimo e `403` para `CANDIDATO` (`RN05`). |
+| **`LoginPage.tsx` e bundle frontend** | **CONFORME** | Estados iniciais vazios (`useState('')`), zero preenchimento automático e zero senhas em `frontend/dist`. |
+| **Uso de `DEMO_MODE=true`** | **CONFORME** | Restrito a `MockPaymentProvider`, `seed.ts` e flag informativa em `/api/health` e `/api/pagamentos`; nunca contorna login, CSRF, RBAC ou RN01–RN07; [`env.ts`](../backend/src/config/env.ts) força `DEMO_MODE=false` quando `APP_ENV=production`. |
+| **Credencial administrativa e revogação de sessões** | **REQUER AUTORIZAÇÃO** | `admin@autoconecta.test` utiliza senha demonstrativa padronizada no ambiente público (`DEMO_ADMIN_PASSWORD`) e tokens JWT têm expiração stateless de `12h` ([`jwt.ts`](../backend/src/utils/jwt.ts)) sem `token_version` por usuário. |
+
+### Procedimento Seguro de Rotação Administrativa e Proteção Temporária (Aguardando Autorização)
+
+1. **Rotação exclusiva de `admin@autoconecta.test` (sem afetar demais contas, seeds ou dados):**
+   - Gerar senha forte aleatória de 24+ caracteres fora do Git, calcular hash `bcrypt` (`10 rounds`) e atualizar exclusivamente `UPDATE public.usuarios SET senha_hash = $1 WHERE email = 'admin@autoconecta.test' AND perfil = 'ADMIN'` em staging (`tuxqikpnzzpcnxkpupru`).
+   - Atualizar `DEMO_ADMIN_PASSWORD` apenas no `.env` local / `DEMO_CREDENTIALS.local.md` (ignorados pelo `.gitignore`) e no Environment protegido de testes quando aplicável; os scripts [`scripts/test-api.mjs`](../scripts/test-api.mjs) e [`scripts/verify-demo-accounts.mjs`](../scripts/verify-demo-accounts.mjs) consomem `DEMO_ADMIN_PASSWORD` automaticamente via ambiente/`.env`.
+   - **Invalidação imediata de sessões administrativas antigas:** como o JWT atual não verifica versão por usuário na tabela `usuarios`, execute em seguida a rotação coordenada de `JWT_SECRET` (`npx wrangler secret put JWT_SECRET --env staging`) para invalidar na hora todos os cookies `autoconecta_session` emitidos anteriormente *(alternativamente, em melhoria autorizada futura, adicionar `session_version` na tabela `usuarios` validada em [`auth.middleware.ts`](../backend/src/middlewares/auth.middleware.ts))*.
+2. **Proteção temporária enquanto senha administrativa previsível permanecer ativa:** se optar por adiar a rotação da senha, configure regra `Allow` no Cloudflare Access cobrindo tanto `/admin*` (interface) quanto **`/api/admin/*`** (endpoints da API), pois proteger apenas a rota visual `/admin` não impede chamadas diretas à API REST `/api/admin/*`.

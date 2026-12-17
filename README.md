@@ -68,8 +68,8 @@ npm run deploy:dry-run       # Valida bundle Workers + Assets + bindings sem pub
 | `npm run typecheck` | Verificação TypeScript estrita (`backend` + `frontend`) |
 | `npm run build` | Compila `backend/dist` e `frontend/dist` |
 | `npm run validate` | Pipeline completo de validação (segredos + typecheck + build + audit + `test:ratelimit` + dry-run staging) |
-| `npm run release:staging` | Fluxo contínuo de 17 etapas (checks Git → validação → commit seletivo → PR/CI → `develop` → staging + health) |
-| `npm run deploy:staging` | Publica exclusivamente `--env staging` (`autoconecta-staging`) a partir de `develop` sincronizada e limpa |
+| `npm run release:staging` | Fluxo contínuo endurecido (`lock` concorrente → validação → commit seletivo → PR/CI `ci.yml` → `develop` → deploy idempotente + health) |
+| `npm run deploy:staging` | Publica `--env staging` (`autoconecta-staging`) a partir de `develop` sincronizada/revisada (skip idempotente se sem mudança runtime) |
 | `npm run health:staging` | Health check não destrutivo de staging (`/`, `/api/health`, SPA fallback e 404 JSON) |
 | `npm run rollback:staging` | Reverte apenas o Worker `autoconecta-staging` após confirmação explícita (sem alterar PostgreSQL) |
 | `npm run db:migrate` | Aplica `supabase/migrations/*.sql` em `DATABASE_URL` (com guarda anti-remoto/produção) |
