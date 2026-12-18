@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
-import { Button, Card, FormField, Input, Select, Switch } from '../../components/ui';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { CarIcon } from '../../components/Icons';
+import { BookingListSkeleton, Button, Card, FormField, Input, Select, Switch } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
@@ -19,32 +20,36 @@ export function InstructorVehiclesPage() {
   const [documentoInfo, setDocumentoInfo] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await instructorService.listVehicles();
+      hasLoadedRef.current = true;
       setVehicles(res.veiculos);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar veículos.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await instructorService.createVehicle({
         modelo: modelo.trim(),
@@ -56,8 +61,7 @@ export function InstructorVehiclesPage() {
       setModelo('');
       setPlaca('');
       setDocumentoInfo('');
-      setSuccess('Veículo cadastrado com sucesso!');
-      pushToast('Veículo adicionado!', 'success');
+      pushToast('Veículo cadastrado com sucesso!', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao cadastrar veículo.');
@@ -68,10 +72,8 @@ export function InstructorVehiclesPage() {
 
   async function handleDelete(id: number) {
     setError(null);
-    setSuccess(null);
     try {
       await instructorService.deleteVehicle(id);
-      setSuccess('Veículo removido.');
       pushToast('Veículo removido.', 'info');
       await load();
     } catch (err) {
@@ -86,8 +88,7 @@ export function InstructorVehiclesPage() {
         atende_sem_veiculo: !Boolean(user?.atende_sem_veiculo),
       });
       await refreshUser();
-      setSuccess('Preferência de atendimento sem veículo próprio atualizada.');
-      pushToast('Preferência atualizada.', 'success');
+      pushToast('Preferência de atendimento sem veículo próprio atualizada.', 'success');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar preferência.');
     }
@@ -112,16 +113,21 @@ export function InstructorVehiclesPage() {
           </Card>
         </div>
 
+        {refreshing && <RefreshingBar message="Atualizando veículos..." />}
+
         <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
 
         <div className="grid g-asym">
           <Card className="stack">
             <h2>Veículos cadastrados ({vehicles.length})</h2>
-            {loading ? (
-              <LoadingState message="Carregando veículos..." />
+            {loadError && !hasLoadedRef.current ? (
+              <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+            ) : loading ? (
+              <BookingListSkeleton count={2} statusText="Carregando veículos..." />
             ) : vehicles.length === 0 ? (
               <EmptyState
+                icon={<CarIcon />}
+                compact
                 title="Nenhum veículo cadastrado"
                 description="Cadastre seu veículo ao lado ou habilite o atendimento no veículo do aluno."
               />

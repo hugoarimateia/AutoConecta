@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { EmptyState, ErrorState } from '../../components/Feedback';
 import { CalendarIcon, DocumentIcon, StarIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Avatar, Badge, Card, DashboardStat } from '../../components/ui';
+import { Avatar, Badge, Card, DashboardStat, ProgressSkeleton } from '../../components/ui';
 import { bookingService } from '../../services/booking.service';
 import { Booking, LessonLog } from '../../types';
 import { formatDateTime, LABELS_SERVICO } from '../../utils/format';
@@ -14,29 +14,31 @@ export function CandidateProgressPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [logsRes, bookRes] = await Promise.all([
+        bookingService.listLessonLogs(),
+        bookingService.list(),
+      ]);
+      setLogs(logsRes.registros);
+      setBookings(bookRes.agendamentos);
+      if (logsRes.registros.length > 0) {
+        setSelectedId(logsRes.registros[0].id);
+      }
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const [logsRes, bookRes] = await Promise.all([
-          bookingService.listLessonLogs(),
-          bookingService.list(),
-        ]);
-        setLogs(logsRes.registros);
-        setBookings(bookRes.agendamentos);
-        if (logsRes.registros.length > 0) {
-          setSelectedId(logsRes.registros[0].id);
-        }
-      } catch {
-        setError('Erro ao carregar histórico de progresso.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   const totalMinutes = logs.reduce((acc, l) => acc + Number(l.duracao_minutos || 0), 0);
   const nextConfirmed = bookings.find((b) => b.status === 'CONFIRMADO');
@@ -57,10 +59,10 @@ export function CandidateProgressPage() {
           </Link>
         </div>
 
-        <ErrorBanner message={error} />
-
-        {loading ? (
-          <LoadingState message="Carregando relatórios de aula..." />
+        {error ? (
+          <ErrorState error={error} onRetry={load} retrying={loading} />
+        ) : loading ? (
+          <ProgressSkeleton statusText="Carregando relatórios de aula..." />
         ) : (
           <>
             <div className="grid g3">
@@ -87,8 +89,14 @@ export function CandidateProgressPage() {
 
             {logs.length === 0 ? (
               <EmptyState
+                icon={<DocumentIcon />}
                 title="Nenhum relatório de aula concluída ainda"
                 description="Quando seu instrutor concluir uma aula prática, o relatório aparecerá aqui."
+                action={
+                  <Link to="/candidato/buscar" className="btn btn-outline btn-sm">
+                    Buscar instrutores
+                  </Link>
+                }
               />
             ) : (
               <div className="grid g-asym">

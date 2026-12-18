@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorBanner } from '../../components/Feedback';
 import { ShieldIcon } from '../../components/Icons';
 import { BrandLogo, Button, FormField, Input, PasswordInput, ThemeSwitcher } from '../../components/ui';
 import { getHomePathForRole, useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { prefetchRoute } from '../../routes/lazyPages';
 import { ApiError } from '../../services/api';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { user, loading: authLoading, login } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
 
@@ -17,14 +18,21 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(getHomePathForRole(user.perfil), { replace: true });
+    }
+  }, [authLoading, user, navigate]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
     try {
-      const user = await login(email, senha);
-      pushToast(`Bem-vindo, ${user.nome}!`, 'success');
-      navigate(getHomePathForRole(user.perfil), { replace: true });
+      const loggedUser = await login(email, senha);
+      pushToast(`Bem-vindo, ${loggedUser.nome}!`, 'success');
+      navigate(getHomePathForRole(loggedUser.perfil), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível autenticar.');
     } finally {
@@ -34,11 +42,11 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-shell">
+      <div className="auth-shell ac-reveal">
         <aside className="auth-brand-aside">
           <div className="stack">
             <Link to="/" aria-label="Voltar para a página inicial" style={{ width: 'fit-content' }}>
-              <BrandLogo variant="dark" size="lg" />
+              <BrandLogo variant="dark" size="lg" priority />
             </Link>
             <h2 style={{ fontSize: '1.65rem', lineHeight: 1.2, color: '#ffffff' }}>
               Formação prática com transparência, agenda segura e foco no aluno.
@@ -68,15 +76,20 @@ export function LoginPage() {
             <ThemeSwitcher mode="compact" />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-            <BrandLogo variant="auto" size="md" />
+          <div className="auth-mobile-brand">
+            <BrandLogo variant="auto" size="md" priority />
           </div>
 
           <div className="auth-tabs" role="tablist" aria-label="Acesso">
             <span className="auth-tab active" aria-current="page">
               Entrar
             </span>
-            <Link to="/cadastro" className="auth-tab">
+            <Link
+              to="/cadastro"
+              className="auth-tab"
+              onMouseEnter={() => prefetchRoute('/cadastro')}
+              onFocus={() => prefetchRoute('/cadastro')}
+            >
               Criar conta
             </Link>
           </div>

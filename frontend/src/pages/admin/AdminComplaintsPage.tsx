@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { AlertIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Select } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, FormField, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { adminService } from '../../services/admin.service';
 import { ApiError } from '../../services/api';
@@ -19,20 +20,25 @@ export function AdminComplaintsPage() {
   const [justificativa, setJustificativa] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await adminService.listComplaints(statusFilter || undefined);
+      hasLoadedRef.current = true;
       setComplaints(res.denuncias);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar denúncias.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [statusFilter]);
 
@@ -51,15 +57,12 @@ export function AdminComplaintsPage() {
     if (!selected) return;
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await adminService.decideComplaint(selected.id, {
         status: nextStatus,
         justificativa_admin: justificativa.trim(),
       });
-      const msg = `Ocorrência #D-${String(selected.id).padStart(3, '0')} atualizada e auditada.`;
-      setSuccess(msg);
-      pushToast('Parecer registrado na auditoria!', 'success');
+      pushToast(`Ocorrência #D-${String(selected.id).padStart(3, '0')} atualizada e auditada.`, 'success');
       setSelected(null);
       await load();
     } catch (err) {
@@ -95,13 +98,17 @@ export function AdminComplaintsPage() {
           </div>
         </div>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando denúncias..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando denúncias..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={3} statusText="Carregando denúncias..." />
         ) : complaints.length === 0 ? (
           <EmptyState
+            icon={<AlertIcon />}
             title="Nenhuma ocorrência encontrada"
             description="Não há denúncias registradas para este filtro."
           />

@@ -9,7 +9,8 @@ import {
   ShieldIcon,
   StarIcon,
 } from '../../components/Icons';
-import { Badge, BrandLogo, Button, Card, ThemeSwitcher } from '../../components/ui';
+import { Badge, BrandLogo, Card, ThemeSwitcher } from '../../components/ui';
+import { prefetchRoute } from '../../routes/lazyPages';
 
 export function LandingPage() {
   return (
@@ -19,17 +20,27 @@ export function LandingPage() {
       </a>
 
       <header className="landing-nav">
-        <div className="landing-inner row between" style={{ minHeight: 68 }}>
+        <div className="landing-inner row between" style={{ minHeight: 68, gap: 10 }}>
           <Link to="/" aria-label="AutoConecta — Página inicial" style={{ display: 'inline-flex' }}>
-            <BrandLogo variant="auto" size="md" />
+            <BrandLogo variant="auto" size="md" priority />
           </Link>
 
-          <nav aria-label="Acesso à plataforma" className="row" style={{ gap: 10 }}>
+          <nav aria-label="Acesso à plataforma" className="row" style={{ gap: 8 }}>
             <ThemeSwitcher mode="compact" />
-            <Link to="/login" className="btn btn-outline btn-sm">
+            <Link
+              to="/login"
+              className="btn btn-outline btn-sm"
+              onMouseEnter={() => prefetchRoute('/login')}
+              onFocus={() => prefetchRoute('/login')}
+            >
               Entrar
             </Link>
-            <Link to="/cadastro" className="btn btn-sm">
+            <Link
+              to="/cadastro"
+              className="btn btn-sm"
+              onMouseEnter={() => prefetchRoute('/cadastro')}
+              onFocus={() => prefetchRoute('/cadastro')}
+            >
               Criar conta
             </Link>
           </nav>
@@ -38,33 +49,43 @@ export function LandingPage() {
 
       <main id="landing-main" className="landing-inner stack-lg" style={{ paddingBlock: 'clamp(28px, 5vw, 56px)' }}>
         <section className="grid g-asym" style={{ alignItems: 'center', gap: 'var(--space-6)' }}>
-          <div className="stack">
+          <div className="stack ac-reveal">
             <Badge tone="accent">Plataforma de Formação Prática · UEPB</Badge>
-            <h1 style={{ fontSize: 'var(--text-display)', lineHeight: 1.12 }}>
+            <h1 style={{ fontSize: 'var(--text-display)', lineHeight: 1.1 }}>
               Conecte-se ao instrutor ideal para dirigir com segurança e autonomia.
             </h1>
-            <p className="muted" style={{ fontSize: '1.05rem', maxWidth: '58ch' }}>
-              O AutoConecta aproxima candidatos à habilitação e condutores em aperfeiçoamento de
-              instrutores autônomos validados, com busca por região, agenda sem conflitos, chat
-              integrado e acompanhamento pedagógico aula a aula.
+            <p className="muted" style={{ fontSize: '1.03rem', maxWidth: '56ch' }}>
+              Aproxime candidatos à habilitação e condutores em aperfeiçoamento de instrutores
+              autônomos validados, com busca por região, agenda sem conflitos e registro aula a
+              aula.
             </p>
             <div className="row" style={{ paddingTop: 4 }}>
-              <Link to="/cadastro" className="btn">
+              <Link
+                to="/cadastro"
+                className="btn"
+                onMouseEnter={() => prefetchRoute('/cadastro')}
+                onFocus={() => prefetchRoute('/cadastro')}
+              >
                 <span>Começar agora</span>
                 <ArrowRightIcon />
               </Link>
-              <Link to="/login" className="btn btn-outline">
+              <Link
+                to="/login"
+                className="btn btn-outline"
+                onMouseEnter={() => prefetchRoute('/login')}
+                onFocus={() => prefetchRoute('/login')}
+              >
                 Já tenho cadastro
               </Link>
             </div>
-            <div className="row" style={{ gap: 16, paddingTop: 6 }}>
+            <div className="row" style={{ gap: 16, paddingTop: 4 }}>
               <small>✓ Instrutores verificados (RN01)</small>
-              <small>✓ Controle anticonflito de horários (RN03)</small>
-              <small>✓ Pagamento demonstrativo rastreável (RN04)</small>
+              <small>✓ Bloqueio anticonflito de horários (RN02)</small>
+              <small>✓ Pagamento demonstrativo (RN04)</small>
             </div>
           </div>
 
-          <Card elevated className="stack" style={{ padding: 'var(--space-6)' }}>
+          <Card elevated className="stack ac-reveal ac-stagger-1" style={{ padding: 'var(--space-6)' }}>
             <div className="row between">
               <div className="eyebrow">Arquitetura da jornada</div>
               <Badge tone="info">3 perfis integrados</Badge>
@@ -182,9 +203,9 @@ export function LandingPage() {
           </Card>
         </section>
 
-        <footer className="foot row between">
+        <footer className="foot row between ac-defer-section">
           <div className="row" style={{ gap: 10 }}>
-            <BrandLogo variant="symbol" size="sm" alt="Símbolo AutoConecta" />
+            <BrandLogo variant="symbol" size="sm" alt="Símbolo AutoConecta" loading="lazy" />
             <span>AutoConecta · Protótipo Acadêmico UEPB · Ambiente de Demonstração</span>
           </div>
           <div className="row" style={{ gap: 14 }}>

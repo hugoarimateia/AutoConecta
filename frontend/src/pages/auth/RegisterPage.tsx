@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorBanner } from '../../components/Feedback';
 import { ShieldIcon } from '../../components/Icons';
@@ -16,14 +16,21 @@ import {
 } from '../../components/ui';
 import { getHomePathForRole, useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { prefetchRoute } from '../../routes/lazyPages';
 import { ApiError } from '../../services/api';
 
 const STEPS = ['Perfil', 'Dados pessoais', 'Detalhes e acesso'];
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { user, loading: authLoading, register } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(getHomePathForRole(user.perfil), { replace: true });
+    }
+  }, [authLoading, user, navigate]);
 
   const [step, setStep] = useState(0);
   const [perfil, setPerfil] = useState<'CANDIDATO' | 'INSTRUTOR'>('CANDIDATO');
@@ -125,11 +132,11 @@ export function RegisterPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-shell" style={{ width: 'min(1040px, 100%)' }}>
+      <div className="auth-shell ac-reveal" style={{ width: 'min(1040px, 100%)' }}>
         <aside className="auth-brand-aside">
           <div className="stack">
             <Link to="/" aria-label="Voltar para a página inicial" style={{ width: 'fit-content' }}>
-              <BrandLogo variant="dark" size="lg" />
+              <BrandLogo variant="dark" size="lg" priority />
             </Link>
             <h2 style={{ fontSize: '1.6rem', lineHeight: 1.2, color: '#ffffff' }}>
               Crie sua conta em três etapas guiadas.
@@ -159,8 +166,17 @@ export function RegisterPage() {
             <ThemeSwitcher mode="compact" />
           </div>
 
+          <div className="auth-mobile-brand">
+            <BrandLogo variant="auto" size="md" priority />
+          </div>
+
           <div className="auth-tabs" role="tablist" aria-label="Acesso">
-            <Link to="/login" className="auth-tab">
+            <Link
+              to="/login"
+              className="auth-tab"
+              onMouseEnter={() => prefetchRoute('/login')}
+              onFocus={() => prefetchRoute('/login')}
+            >
               Entrar
             </Link>
             <span className="auth-tab active" aria-current="page">
@@ -179,7 +195,7 @@ export function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="stack">
             {step === 0 && (
-              <div className="stack">
+              <div key="step-0" className="stack ac-step-enter">
                 <fieldset style={{ border: 0, padding: 0, margin: 0 }} className="stack-sm">
                   <legend className="form-label" style={{ marginBottom: 4 }}>
                     Escolha seu tipo de conta
@@ -217,7 +233,7 @@ export function RegisterPage() {
             )}
 
             {step === 1 && (
-              <div className="stack">
+              <div key="step-1" className="stack ac-step-enter">
                 <FormField id="reg-nome" label="Nome completo" required>
                   <Input
                     id="reg-nome"
@@ -298,7 +314,7 @@ export function RegisterPage() {
             )}
 
             {step === 2 && (
-              <div className="stack">
+              <div key="step-2" className="stack ac-step-enter">
                 {perfil === 'CANDIDATO' ? (
                   <div className="grid g2">
                     <FormField id="reg-obj" label="Objetivo da aprendizagem">

@@ -1,9 +1,10 @@
 import {
-  BASELINE_V37_VERSION_ID,
   OFFICIAL_ACCOUNT_ID,
   OFFICIAL_STAGING_SUPABASE_REF,
   OFFICIAL_STAGING_URL,
   OFFICIAL_STAGING_WORKER,
+  SAFE_ROLLBACK_FLOOR_CREATED_ON,
+  SAFE_ROLLBACK_FLOOR_VERSION_ID,
   appendDeployHistory,
   assertNotProductionArgs,
   listStagingDeployments,
@@ -13,6 +14,7 @@ import {
   readDeployHistory,
   redactSecrets,
   runTool,
+  validateRollbackTargetSafety,
   verifyCloudflareIdentity,
 } from './lib/release-utils.mjs';
 
@@ -48,12 +50,27 @@ async function main() {
 
   let targetVersionId = requestedVersion;
   if (!targetVersionId) {
-    const previousDeployment = deployments.find((d) => d.versionId !== currentVersionId);
-    const lastDeployEntry = [...history]
+    const safePreviousDeployment = deployments.find(
+      (d) =>
+        d.versionId !== currentVersionId &&
+        validateRollbackTargetSafety({ targetVersionId: d.versionId, deployments, history }).safe
+    );
+    const safeLastDeployEntry = [...history]
       .reverse()
-      .find((item) => item?.previousVersionId && item.previousVersionId !== currentVersionId);
+      .find(
+        (item) =>
+          item?.previousVersionId &&
+          item.previousVersionId !== currentVersionId &&
+          validateRollbackTargetSafety({
+            targetVersionId: item.previousVersionId,
+            deployments,
+            history,
+          }).safe
+      );
     targetVersionId =
-      previousDeployment?.versionId || lastDeployEntry?.previousVersionId || BASELINE_V37_VERSION_ID;
+      safePreviousDeployment?.versionId ||
+      safeLastDeployEntry?.previousVersionId ||
+      SAFE_ROLLBACK_FLOOR_VERSION_ID;
   }
 
   if (!/^[0-9a-f-]{36}$/i.test(String(targetVersionId || ''))) {
@@ -63,6 +80,15 @@ async function main() {
     throw new Error(
       `A versão alvo (${targetVersionId}) já é a versão ativa atual em ${OFFICIAL_STAGING_WORKER}. Informe outra versão com --version <uuid>.`
     );
+  }
+
+  const safetyCheck = validateRollbackTargetSafety({
+    targetVersionId,
+    deployments,
+    history,
+  });
+  if (!safetyCheck.safe) {
+    throw new Error(safetyCheck.message);
   }
 
   const targetMeta = history.find((item) => item?.versionId === targetVersionId);
@@ -76,6 +102,9 @@ async function main() {
   if (targetMeta?.commitSha) {
     console.log(` - Commit registrado:   ${targetMeta.commitSha}`);
   }
+  console.log(
+    ` - Segurança cronológica: OK (${safetyCheck.reason}; piso=${SAFE_ROLLBACK_FLOOR_VERSION_ID} @ ${SAFE_ROLLBACK_FLOOR_CREATED_ON})`
+  );
   console.log(` - Motivo:              ${reason}`);
 
   console.log('\n[ATENÇÃO CRÍTICA]');
@@ -86,7 +115,7 @@ async function main() {
     ` - Ele NÃO reverte automaticamente schema, migrations nem dados no Supabase PostgreSQL (${OFFICIAL_STAGING_SUPABASE_REF}).`
   );
   console.log(
-    ' - Se o rollback atingir versão anterior ao Durable Object AuthRateLimiterDO v1 (53b03837-5b73-4647-84d9-9b289de0ef08), prefira git revert + novo deploy.'
+    ` - Versões anteriores ao piso pós-rotação (${SAFE_ROLLBACK_FLOOR_VERSION_ID}) estão bloqueadas; para mudanças estruturais prefira git revert + novo deploy.`
   );
 
   if (dryRun) {

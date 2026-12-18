@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { ErrorState, RefreshingBar } from '../../components/Feedback';
 import { WalletIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Card, DashboardStat, DataTable, Select } from '../../components/ui';
+import { Card, DashboardStat, DataTable, FinanceSkeleton, Select } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { PaymentItem } from '../../types';
 import { formatCurrency, formatDateTime, LABELS_MEIO_PAGAMENTO } from '../../utils/format';
@@ -12,23 +12,29 @@ export function AdminPaymentsPage() {
   const [payments, setPayments] = useState<PaymentItem[]>([]);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await adminService.listPayments(status || undefined);
+      hasLoadedRef.current = true;
+      setPayments(res.pagamentos);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [status]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await adminService.listPayments(status || undefined);
-        setPayments(res.pagamentos);
-        setError(null);
-      } catch {
-        setError('Erro ao carregar pagamentos demonstrativos.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [status]);
+    void load();
+  }, [load]);
 
   const confirmedVolume = payments
     .filter((p) => p.status === 'CONFIRMADO')
@@ -63,10 +69,12 @@ export function AdminPaymentsPage() {
           </div>
         </div>
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando transações..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando transações..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <FinanceSkeleton statusText="Carregando transações..." />
         ) : (
           <>
             <div className="grid g3">

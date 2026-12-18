@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
-import { Button, Card, FormField, Input, Select, Stepper } from '../../components/ui';
+import { ErrorBanner, ErrorState } from '../../components/Feedback';
+import { BookingListSkeleton, Button, Card, FormField, Input, Select, Stepper } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -34,6 +34,7 @@ export function BookLessonPage() {
   const [loading, setLoading] = useState(true);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const upcomingDays = useMemo(() => {
@@ -51,24 +52,26 @@ export function BookLessonPage() {
     return list;
   }, []);
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await instructorService.getPublicProfile(Number(id));
-        setInstructor(res.instrutor);
-        if (res.instrutor.veiculos.length > 0) {
-          setVeiculoId(String(res.instrutor.veiculos[0].id));
-        }
-        setPontoEncontro(`${res.instrutor.regiao_atuacao} (${res.instrutor.municipio})`);
-      } catch {
-        setError('Não foi possível carregar dados para agendamento.');
-      } finally {
-        setLoading(false);
+  const loadInstructor = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await instructorService.getPublicProfile(Number(id));
+      setInstructor(res.instrutor);
+      if (res.instrutor.veiculos.length > 0) {
+        setVeiculoId(String(res.instrutor.veiculos[0].id));
       }
+      setPontoEncontro(`${res.instrutor.regiao_atuacao} (${res.instrutor.municipio})`);
+    } catch (err) {
+      setLoadError(err);
+    } finally {
+      setLoading(false);
     }
-    load();
   }, [id]);
+
+  useEffect(() => {
+    void loadInstructor();
+  }, [loadInstructor]);
 
   useEffect(() => {
     async function loadSlots() {
@@ -148,13 +151,15 @@ export function BookLessonPage() {
 
         <ErrorBanner message={error} />
 
-        {loading ? (
-          <LoadingState message="Carregando agenda do instrutor..." />
+        {loadError ? (
+          <ErrorState error={loadError} onRetry={loadInstructor} retrying={loading} />
+        ) : loading ? (
+          <BookingListSkeleton count={2} statusText="Carregando agenda do instrutor..." />
         ) : instructor ? (
           <form onSubmit={handleSubmit} className="grid g-asym">
             <Card className="stack">
               {step === 0 && (
-                <div className="stack">
+                <div key="bk-step-0" className="stack ac-step-enter">
                   <h2>1. Escolha o serviço e o veículo</h2>
                   <div className="grid g2">
                     <FormField id="bk-service" label="Tipo de serviço">
@@ -212,7 +217,7 @@ export function BookLessonPage() {
               )}
 
               {step === 1 && (
-                <div className="stack">
+                <div key="bk-step-1" className="stack ac-step-enter">
                   <h2>2. Escolha a data e o horário</h2>
                   <div className="stack-sm">
                     <span className="form-label">Próximos dias</span>
@@ -287,7 +292,7 @@ export function BookLessonPage() {
               )}
 
               {step === 2 && (
-                <div className="stack">
+                <div key="bk-step-2" className="stack ac-step-enter">
                   <h2>3. Ponto de encontro e envio</h2>
                   <FormField
                     id="bk-ponto"

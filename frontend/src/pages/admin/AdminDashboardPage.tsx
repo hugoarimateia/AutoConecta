@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { EmptyState, ErrorState } from '../../components/Feedback';
 import {
   AlertIcon,
   CalendarIcon,
@@ -11,7 +11,7 @@ import {
   WalletIcon,
 } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Avatar, Badge, Card, DashboardStat } from '../../components/ui';
+import { Avatar, Badge, Card, DashboardSkeleton, DashboardStat } from '../../components/ui';
 import { adminService, AdminInstructorItem } from '../../services/admin.service';
 import { AuditLog, ComplaintItem } from '../../types';
 import { formatCurrency, formatDateTime } from '../../utils/format';
@@ -30,26 +30,27 @@ export function AdminDashboardPage() {
   const [denuncias, setDenuncias] = useState<ComplaintItem[]>([]);
   const [auditoria, setAuditoria] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await adminService.dashboard();
+      setIndicadores(res.indicadores);
+      setFila(res.fila_validacao);
+      setDenuncias(res.denuncias_recentes);
+      setAuditoria(res.auditoria_recente);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await adminService.dashboard();
-        setIndicadores(res.indicadores);
-        setFila(res.fila_validacao);
-        setDenuncias(res.denuncias_recentes);
-        setAuditoria(res.auditoria_recente);
-        setError(null);
-      } catch {
-        setError('Erro ao carregar painel administrativo.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   return (
     <AppShell sectionTitle="Painel administrativo">
@@ -66,10 +67,10 @@ export function AdminDashboardPage() {
           </Link>
         </div>
 
-        <ErrorBanner message={error} />
-
-        {loading ? (
-          <LoadingState message="Carregando indicadores administrativos..." />
+        {error ? (
+          <ErrorState error={error} onRetry={load} retrying={loading} />
+        ) : loading ? (
+          <DashboardSkeleton variant="admin" statusText="Carregando indicadores administrativos..." />
         ) : (
           <>
             <div className="grid g4">
@@ -144,7 +145,12 @@ export function AdminDashboardPage() {
                   </Link>
                 </div>
                 {fila.length === 0 ? (
-                  <p className="muted">Nenhum instrutor pendente ou em correção no momento.</p>
+                  <EmptyState
+                    icon={<ShieldIcon />}
+                    compact
+                    title="Fila de validação em dia"
+                    description="Nenhum instrutor pendente ou em correção no momento."
+                  />
                 ) : (
                   <div className="table-wrapper" tabIndex={0} role="region" aria-label="Fila de validação">
                     <table className="table responsive-stack">

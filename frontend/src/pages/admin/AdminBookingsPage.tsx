@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { ErrorState, RefreshingBar } from '../../components/Feedback';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Card, DataTable, Select } from '../../components/ui';
+import { Card, DataTable, Select, TableSkeleton } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { Booking } from '../../types';
 import { formatCurrency, formatDateTime, LABELS_SERVICO } from '../../utils/format';
@@ -11,23 +11,29 @@ export function AdminBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await adminService.listBookings(status || undefined);
+      hasLoadedRef.current = true;
+      setBookings(res.agendamentos);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [status]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await adminService.listBookings(status || undefined);
-        setBookings(res.agendamentos);
-        setError(null);
-      } catch {
-        setError('Erro ao carregar agendamentos.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [status]);
+    void load();
+  }, [load]);
 
   return (
     <AppShell sectionTitle="Agendamentos">
@@ -56,10 +62,12 @@ export function AdminBookingsPage() {
           </div>
         </div>
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando agendamentos..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando agendamentos..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <TableSkeleton rows={6} columns={5} statusText="Carregando agendamentos..." />
         ) : (
           <Card>
             <DataTable

@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { ApiError } from '../services/api';
 import { bookingService } from '../services/booking.service';
 import { Booking, MessageItem } from '../types';
 import { formatDateTime } from '../utils/format';
-import { EmptyState, ErrorBanner, LoadingState } from './Feedback';
+import { EmptyState, ErrorBanner, ErrorState } from './Feedback';
+import { ChatIcon } from './Icons';
 import { StatusBadge } from './StatusBadge';
-import { Avatar, Button, Card } from './ui';
+import { Avatar, Button, Card, ChatSkeleton } from './ui';
 
 export function BookingChatView() {
   const { user } = useAuth();
@@ -23,9 +24,12 @@ export function BookingChatView() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [sending, setSending] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadAuthorizedBookings = useCallback(async () => {
+    setLoadingList(true);
+    setLoadError(null);
     try {
       const res = await bookingService.list();
       const authorized = res.agendamentos.filter(
@@ -38,7 +42,7 @@ export function BookingChatView() {
         setSelectedId((prev) => (prev && authorized.some((b) => b.id === prev) ? prev : chosen));
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao carregar conversas autorizadas.');
+      setLoadError(err);
     } finally {
       setLoadingList(false);
     }
@@ -108,13 +112,29 @@ export function BookingChatView() {
 
   const activeBooking = bookings.find((b) => b.id === selectedId) || null;
 
-  if (loadingList) return <LoadingState message="Carregando conversas autorizadas..." />;
+  if (loadError) {
+    return <ErrorState error={loadError} onRetry={loadAuthorizedBookings} retrying={loadingList} />;
+  }
+
+  if (loadingList) return <ChatSkeleton statusText="Carregando conversas autorizadas..." />;
 
   if (bookings.length === 0) {
     return (
       <EmptyState
+        icon={<ChatIcon />}
         title="Nenhuma conversa disponível"
         description="O chat é liberado automaticamente quando um agendamento é confirmado ou concluído (US15)."
+        action={
+          user?.perfil === 'CANDIDATO' ? (
+            <Link to="/candidato/buscar" className="btn btn-outline btn-sm">
+              Buscar instrutores
+            </Link>
+          ) : (
+            <Link to="/instrutor/agenda" className="btn btn-outline btn-sm">
+              Ver agenda
+            </Link>
+          )
+        }
       />
     );
   }
@@ -184,7 +204,7 @@ export function BookingChatView() {
           )}
 
           {loadingMsgs ? (
-            <LoadingState message="Carregando histórico da conversa..." />
+            <ChatSkeleton />
           ) : (
             <div className="chat-box" aria-live="polite">
               {messages.length === 0 ? (

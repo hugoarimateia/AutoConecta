@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { ErrorState, RefreshingBar } from '../../components/Feedback';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Badge, Card, DataTable, Select } from '../../components/ui';
+import { Badge, Card, DataTable, Select, TableSkeleton } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { UserProfile } from '../../types';
 import { formatDateOnly } from '../../utils/format';
@@ -11,23 +11,29 @@ export function AdminUsersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [perfil, setPerfil] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await adminService.listUsers(perfil || undefined);
+      hasLoadedRef.current = true;
+      setUsers(res.usuarios);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [perfil]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await adminService.listUsers(perfil || undefined);
-        setUsers(res.usuarios);
-        setError(null);
-      } catch {
-        setError('Erro ao carregar lista de usuários.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [perfil]);
+    void load();
+  }, [load]);
 
   return (
     <AppShell sectionTitle="Usuários">
@@ -53,10 +59,12 @@ export function AdminUsersPage() {
           </div>
         </div>
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando usuários..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando usuários..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <TableSkeleton rows={6} columns={5} statusText="Carregando usuários..." />
         ) : (
           <Card>
             <DataTable

@@ -1,13 +1,13 @@
-# Status da Integração Cloud, DevOps e UI/UX — AutoConecta V4.1.3
+# Status da Integração Cloud, DevOps e UI/UX — AutoConecta V4.2
 
 > **Documento central de contexto técnico.** Qualquer desenvolvedor ou agente Antigravity deve consultar este arquivo para retomar o trabalho sem depender do histórico anterior de conversa.
 
-**Data da última atualização:** 17/12/2026 (BRT / 18/12/2026 UTC)  
-**Branch principal de homologação (`develop`):** `6bad9ce` (`PR #4` integrado via `6bad9cee2223cd69df5a79eb42e94ea06f526053`)  
-**Branches no GitHub (`https://github.com/hugoarimateia/AutoConecta.git`):** `main` (`49d56af`), `develop` (`6bad9ce`), `feature/v4-design-system` (PR `#2` merged), `chore/v4-1-continuous-release` (PR `#3` merged), `chore/v4-1-release-hardening` (PR `#4` merged), `chore/v4-1-3-ci-and-security-docs` (V4.1.3 docs)  
+**Data da última atualização:** 18/12/2026 UTC (17/12/2026 BRT)  
+**Branch de desenvolvimento da V4.2:** `feature/v4-2-motion-performance` (sobre `develop` `3694180`)  
+**Branches no GitHub (`https://github.com/hugoarimateia/AutoConecta.git`):** `main` (`49d56af`), `develop` (`3694180` antes do PR V4.2), `feature/v4-design-system` (PR `#2` merged), `chore/v4-1-continuous-release` (PR `#3` merged), `chore/v4-1-release-hardening` (PR `#4` merged), `feature/v4-2-motion-performance` (V4.2)  
 **Visibilidade atual no GitHub:** `public` (`isPrivate: false` — alteração manual para privado sob responsabilidade do proprietário pelo painel GitHub)  
 **URL pública de homologação ativa:** `https://autoconecta-staging.hugo-arimateia.workers.dev`  
-**Worker Version ID ativo (piso mínimo seguro de rollback após rotação V4.1.3):** `fd84e065-da41-4e94-b75d-bf05e62c3eba` (`2026-12-17T23:07:09Z`, `workers/triggered_by: secret`; anterior runtime PR `#4`: `6bbd799f-e324-4356-a9ba-fbc475c1f402`; anteriores: `4d1271a8-a9c0-4e49-abbd-6932893c9ec0`, `bf0801c0-02eb-4224-b883-f40a0a90fbcf`, V3.7 `53b03837-5b73-4647-84d9-9b289de0ef08`)  
+**Piso mínimo seguro de rollback após rotação V4.1.3:** `fd84e065-da41-4e94-b75d-bf05e62c3eba` (`2026-12-17T23:07:09.958558Z`, `workers/triggered_by: secret`) · Baseline antes da V4.2: `944db426-d06e-484a-931d-3ba19a908baf` (`2026-12-17T23:17:07Z`)  
 **Produção (`jwwvzhmxciiyvfzscgjo` / `autoconecta-prod`):** **Intocada**
 
 ---
@@ -16,6 +16,7 @@
 
 | Componente | Classificação | Evidência Real Verificada |
 | :--- | :---: | :--- |
+| **Otimização Performance, Motion Design & UX (V4.2)** | **CONCLUÍDO** | `48` chunks JS (`-28,8%` JS inicial), CLS landing mobile `0.1531 → 0.0001`, Motion Design System em compositor (`prefers-reduced-motion` + `<dialog>` top-layer), skeletons contextuais em `25` telas + `BookingChatView`, guarda cronológica de rollback (`test:rollback-guard` `6/6`) e Playwright (`20 passed / 0 failed`). Veja `docs/RELATORIO_V4.2.md`. |
 | **Worker Staging Full-Stack (`autoconecta-staging`)** | **CONCLUÍDO** | Ativo em `https://autoconecta-staging.hugo-arimateia.workers.dev` (`Version ID: fd84e065-da41-4e94-b75d-bf05e62c3eba` pós-rotação de `JWT_SECRET`; deploy anterior do PR `#4`: `6bbd799f-e324-4356-a9ba-fbc475c1f402`; `5/5` secrets preservados, histórico em `.wrangler/staging-deploy-history.json`, `health:staging` `4/4 PASS`). |
 | **GitHub Actions CI (`ci.yml`) em Execução Real** | **CONCLUÍDO** | Serviço habilitado pelo proprietário. No PR `#4`: `50173768474` (cancelado após diagnóstico do `vite preview` cwd → fix `91700a7`), `50176958063` (Playwright `16/16` e API `29/30`, diagnosticado `X-Forwarded-For` no middleware Node → fix `9d24483`), **`50178134932` (`success` 15/15 etapas)** no PR `#4` e **`50178733299` (`success`)** no merge em `develop`. |
 | **GitHub CLI (`gh`) & PR `#4`** | **CONCLUÍDO** | `gh 2.108.0` autenticado via `keyring` (`hugoarimateia`), PR `#4` (`https://github.com/hugoarimateia/AutoConecta/pull/4`) integrado via `release:staging` em `develop` (`6bad9cee2223cd69df5a79eb42e94ea06f526053`). |

@@ -278,7 +278,7 @@ function main() {
     }
 
     console.log('\n[DEPLOY 1/3] Executando build completo (npm run build)...');
-    runTool('npm', ['run', 'build']);
+    runTool('npm', ['run', 'build'], { env: { NODE_ENV: 'production' } });
 
     console.log('\n[DEPLOY 2/3] Executando Wrangler dry-run (--env staging)...');
     runTool('wrangler', [

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { closeTopLayerDialog } from '../../utils/dialogMotion';
 import { CloseIcon } from '../Icons';
 
 export function Drawer({
@@ -17,24 +18,49 @@ export function Drawer({
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const requestClose = useCallback(() => {
+    void closeTopLayerDialog(dialogRef.current);
+  }, []);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
     if (open && !el.open) {
+      el.removeAttribute('data-closing');
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       el.showModal();
     } else if (!open && el.open) {
-      el.close();
+      void closeTopLayerDialog(el);
     }
   }, [open]);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
-    const onCloseEvent = () => onClose();
+
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      requestClose();
+    };
+
+    const onCloseEvent = () => {
+      el.removeAttribute('data-closing');
+      onClose();
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        window.requestAnimationFrame(() => prev.focus());
+      }
+    };
+
+    el.addEventListener('cancel', onCancel);
     el.addEventListener('close', onCloseEvent);
-    return () => el.removeEventListener('close', onCloseEvent);
-  }, [onClose]);
+    return () => {
+      el.removeEventListener('cancel', onCancel);
+      el.removeEventListener('close', onCloseEvent);
+    };
+  }, [onClose, requestClose]);
 
   return (
     <dialog
@@ -46,7 +72,7 @@ export function Drawer({
       <div
         className={`ac-drawer-backdrop-hit ${side}`}
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div className="ac-drawer-sheet">
@@ -55,7 +81,7 @@ export function Drawer({
             <button
               type="button"
               className="btn btn-outline btn-sm btn-icon"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label={`Fechar ${title}`}
               autoFocus
             >

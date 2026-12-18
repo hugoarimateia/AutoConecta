@@ -22,6 +22,8 @@ export const OFFICIAL_PROD_SUPABASE_REF = 'jwwvzhmxciiyvfzscgjo';
 export const OFFICIAL_PROD_WORKER = 'autoconecta-prod';
 export const OFFICIAL_REPO_URL = 'https://github.com/hugoarimateia/AutoConecta';
 export const BASELINE_V37_VERSION_ID = '53b03837-5b73-4647-84d9-9b289de0ef08';
+export const SAFE_ROLLBACK_FLOOR_VERSION_ID = 'fd84e065-da41-4e94-b75d-bf05e62c3eba';
+export const SAFE_ROLLBACK_FLOOR_CREATED_ON = '2026-12-17T23:07:09.958558Z';
 export const EXPECTED_CI_WORKFLOW_FILE = 'ci.yml';
 export const EXPECTED_CI_WORKFLOW_NAME = 'CI — Validação e Testes Integrados';
 
@@ -857,5 +859,118 @@ export function getGhAvailability() {
     installed: true,
     authenticated: authRes.status === 0,
     detail: (authRes.stdout || authRes.stderr || '').trim(),
+  };
+}
+
+function parseTimestampMs(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return Number.NaN;
+  const parsed = Date.parse(raw.trim());
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function resolveVersionCreatedMs(versionId, deployments, history, fallbackIso = '') {
+  const normalized = String(versionId || '').trim().toLowerCase();
+  const dep = (deployments || []).find((d) => String(d?.versionId || '').trim().toLowerCase() === normalized);
+  const depMs = parseTimestampMs(dep?.createdOn);
+  if (Number.isFinite(depMs)) return { ms: depMs, iso: dep.createdOn };
+
+  const hist = [...(history || [])]
+    .reverse()
+    .find((h) => String(h?.versionId || '').trim().toLowerCase() === normalized);
+  const histRaw = hist?.createdOn || hist?.timestamp || hist?.deployedAt || '';
+  const histMs = parseTimestampMs(histRaw);
+  if (Number.isFinite(histMs)) return { ms: histMs, iso: histRaw };
+
+  const fallbackMs = parseTimestampMs(fallbackIso);
+  if (Number.isFinite(fallbackMs)) return { ms: fallbackMs, iso: fallbackIso };
+
+  return { ms: Number.NaN, iso: '' };
+}
+
+/**
+ * Valida cronologicamente (via ISO/epoch e ordenação real de deployments, nunca via comparação
+ * lexicográfica de UUIDs) se uma versão de destino é segura para rollback após a rotação de
+ * JWT_SECRET / credenciais demonstrativas em staging. Falha fechada quando a cronologia não
+ * puder ser comprovada.
+ */
+export function validateRollbackTargetSafety({
+  targetVersionId,
+  deployments = [],
+  history = [],
+  floorVersionId = SAFE_ROLLBACK_FLOOR_VERSION_ID,
+  floorCreatedOn = SAFE_ROLLBACK_FLOOR_CREATED_ON,
+}) {
+  const targetNorm = String(targetVersionId || '').trim().toLowerCase();
+  const floorNorm = String(floorVersionId || '').trim().toLowerCase();
+
+  if (!/^[0-9a-f-]{36}$/.test(targetNorm)) {
+    return {
+      safe: false,
+      reason: 'invalid_version_id',
+      message: `[BLOQUEIO:ROLLBACK] Version ID inválido para rollback: "${targetVersionId}".`,
+    };
+  }
+
+  if (targetNorm === floorNorm) {
+    return {
+      safe: true,
+      reason: 'target_is_safe_floor',
+      message: `Versão ${targetNorm} corresponde exatamente ao piso seguro pós-rotação (${floorCreatedOn}).`,
+    };
+  }
+
+  const floorTime = resolveVersionCreatedMs(floorNorm, deployments, history, floorCreatedOn);
+  const targetTime = resolveVersionCreatedMs(targetNorm, deployments, history, '');
+
+  const targetDepIdx = (deployments || []).findIndex(
+    (d) => String(d?.versionId || '').trim().toLowerCase() === targetNorm
+  );
+  const floorDepIdx = (deployments || []).findIndex(
+    (d) => String(d?.versionId || '').trim().toLowerCase() === floorNorm
+  );
+
+  if (!Number.isFinite(targetTime.ms)) {
+    if (targetDepIdx !== -1 && floorDepIdx !== -1) {
+      if (targetDepIdx > floorDepIdx) {
+        return {
+          safe: false,
+          reason: 'predates_secret_rotation',
+          message: `[BLOQUEIO:ROLLBACK] Versão ${targetNorm} precede cronologicamente o piso seguro pós-rotação ${floorNorm} (${floorTime.iso}). Rollback bloqueado para evitar restauração de JWT_SECRET antigo.`,
+        };
+      }
+      return {
+        safe: true,
+        reason: 'post_rotation_verified_position',
+        message: `Versão ${targetNorm} confirmada após o piso seguro ${floorNorm} na fila cronológica de deployments.`,
+      };
+    }
+
+    return {
+      safe: false,
+      reason: 'unknown_chronology',
+      message: `[BLOQUEIO:ROLLBACK] Cronologia desconhecida para a versão ${targetNorm}: não foi possível comprovar no histórico/deployments se ela é posterior ao piso seguro ${floorNorm} (${floorCreatedOn}). Rollback bloqueado por segurança (fail-closed).`,
+    };
+  }
+
+  if (Number.isFinite(floorTime.ms) && targetTime.ms < floorTime.ms) {
+    return {
+      safe: false,
+      reason: 'predates_secret_rotation',
+      message: `[BLOQUEIO:ROLLBACK] Versão ${targetNorm} (${targetTime.iso}) é anterior ao piso seguro pós-rotação ${floorNorm} (${floorTime.iso}). Rollback bloqueado para impedir restauração de secrets anteriores à V4.1.3; use git revert + novo deploy.`,
+    };
+  }
+
+  if (targetDepIdx !== -1 && floorDepIdx !== -1 && targetDepIdx > floorDepIdx) {
+    return {
+      safe: false,
+      reason: 'predates_secret_rotation',
+      message: `[BLOQUEIO:ROLLBACK] Versão ${targetNorm} encontra-se atrás do piso seguro ${floorNorm} na ordem de deployments de staging. Rollback bloqueado.`,
+    };
+  }
+
+  return {
+    safe: true,
+    reason: 'post_rotation_verified',
+    message: `Versão ${targetNorm} (${targetTime.iso}) verificada como igual ou posterior ao piso seguro pós-rotação ${floorNorm} (${floorTime.iso}).`,
   };
 }

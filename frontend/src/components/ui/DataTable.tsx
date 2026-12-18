@@ -47,20 +47,48 @@ export function DataTable<T>({
   return (
     <div className="stack-sm">
       {searchFilter && (
-        <SearchBar
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setPage(1);
-          }}
-          placeholder={searchPlaceholder || 'Filtrar registros...'}
-          label={caption}
-        />
+        <div className="row between" style={{ gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <SearchBar
+              value={query}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(1);
+              }}
+              placeholder={searchPlaceholder || 'Filtrar registros...'}
+              label={caption}
+            />
+          </div>
+          {query && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setQuery('');
+                setPage(1);
+              }}
+            >
+              Limpar filtro
+            </button>
+          )}
+        </div>
       )}
 
       {filtered.length === 0 ? (
-        <div className="ac-card" style={{ textAlign: 'center', padding: 24 }}>
+        <div className="ac-card stack-sm" style={{ textAlign: 'center', padding: 24, justifyItems: 'center' }}>
           <p className="muted">{emptyMessage}</p>
+          {query && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setQuery('');
+                setPage(1);
+              }}
+            >
+              Limpar pesquisa
+            </button>
+          )}
         </div>
       ) : (
         <div className="table-wrapper" tabIndex={0} role="region" aria-label={caption}>

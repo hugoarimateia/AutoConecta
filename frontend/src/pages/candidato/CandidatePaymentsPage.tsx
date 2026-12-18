@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar, SuccessBanner } from '../../components/Feedback';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Badge, Button, Card, FormField, RadioGroup, Select } from '../../components/ui';
+import { Badge, Button, Card, FinanceSkeleton, FormField, RadioGroup, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -22,17 +22,22 @@ export function CandidatePaymentsPage() {
   const [meioPagamento, setMeioPagamento] = useState<MeioPagamento>('PIX_DEMO');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const [bookRes, payRes] = await Promise.all([
         bookingService.list(),
         bookingService.listPayments(),
       ]);
+      hasLoadedRef.current = true;
       setBookings(bookRes.agendamentos);
       setPayments(payRes.items);
       setFeePercent(payRes.percentual_taxa);
@@ -48,11 +53,12 @@ export function CandidatePaymentsPage() {
       } else if (payable.length > 0 && !selectedBookingId) {
         setSelectedBookingId(payable[0].id);
       }
-      setError(null);
-    } catch {
-      setError('Erro ao carregar dados financeiros demonstrativos.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [preselectedBookingId, selectedBookingId]);
 
@@ -125,11 +131,15 @@ export function CandidatePaymentsPage() {
           Não informe dados reais de cartão, CVV ou contas bancárias.
         </div>
 
+        {refreshing && <RefreshingBar message="Atualizando transações..." />}
+
         <ErrorBanner message={error} />
         <SuccessBanner message={success} />
 
-        {loading ? (
-          <LoadingState message="Carregando pagamentos..." />
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <FinanceSkeleton statusText="Carregando pagamentos..." />
         ) : (
           <>
             <Card className="stack">
@@ -185,6 +195,7 @@ export function CandidatePaymentsPage() {
               <h2>Histórico e simulação de eventos ({payments.length})</h2>
               {payments.length === 0 ? (
                 <EmptyState
+                  icon="payment"
                   title="Nenhum pagamento registrado"
                   description="Inicie uma cobrança demonstrativa acima para testar os eventos simulados."
                 />

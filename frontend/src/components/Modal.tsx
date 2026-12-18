@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
+import { closeTopLayerDialog } from '../utils/dialogMotion';
 
 interface ModalProps {
   open: boolean;
@@ -9,19 +10,28 @@ interface ModalProps {
 }
 
 /**
- * Modal baseado no elemento nativo <dialog> (showModal), seguindo Modern Web Guidance.
+ * Modal baseado no elemento nativo <dialog> (showModal), com animações em top-layer
+ * (@starting-style + transition-behavior: allow-discrete + fallback data-closing)
+ * e retorno automático de foco ao elemento acionador.
  */
 export function Modal({ open, title, size = 'md', onClose, children }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
+
+  const requestClose = useCallback(() => {
+    void closeTopLayerDialog(dialogRef.current);
+  }, []);
 
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
     if (open && !el.open) {
+      el.removeAttribute('data-closing');
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       el.showModal();
     } else if (!open && el.open) {
-      el.close();
+      void closeTopLayerDialog(el);
     }
   }, [open]);
 
@@ -29,10 +39,22 @@ export function Modal({ open, title, size = 'md', onClose, children }: ModalProp
     const el = dialogRef.current;
     if (!el) return;
 
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      requestClose();
+    };
+
     const handleClose = () => {
+      el.removeAttribute('data-closing');
       el.returnValue = '';
       onClose();
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        window.requestAnimationFrame(() => prev.focus());
+      }
     };
+
+    el.addEventListener('cancel', handleCancel);
     el.addEventListener('close', handleClose);
 
     let pressedOutside = false;
@@ -45,7 +67,7 @@ export function Modal({ open, title, size = 'md', onClose, children }: ModalProp
     };
     const onPointerUp = (e: PointerEvent) => {
       if (pressedOutside && isOutside(e)) {
-        el.close();
+        requestClose();
       }
       pressedOutside = false;
     };
@@ -57,13 +79,14 @@ export function Modal({ open, title, size = 'md', onClose, children }: ModalProp
     }
 
     return () => {
+      el.removeEventListener('cancel', handleCancel);
       el.removeEventListener('close', handleClose);
       if (!supportsClosedBy) {
         el.removeEventListener('pointerdown', onPointerDown);
         el.removeEventListener('pointerup', onPointerUp);
       }
     };
-  }, [onClose]);
+  }, [onClose, requestClose]);
 
   const sizeClass = size === 'md' ? '' : size;
 
@@ -81,7 +104,7 @@ export function Modal({ open, title, size = 'md', onClose, children }: ModalProp
         <button
           type="button"
           className="btn btn-outline btn-sm"
-          onClick={onClose}
+          onClick={requestClose}
           aria-label="Fechar janela"
         >
           Fechar
