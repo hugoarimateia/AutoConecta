@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorState, RefreshingBar, SuccessBanner } from '../../components/Feedback';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { Button, Card, DocumentsSkeleton, FormField, Input, Select } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { ApiError } from '../../services/api';
 import { instructorService } from '../../services/instructor.service';
 import { InstructorDocument } from '../../types';
+import { ClassifiedError, classifyError } from '../../utils/errors';
 import { formatDateOnly, LABELS_TIPO_DOC } from '../../utils/format';
 
 export function InstructorCredentialsPage() {
@@ -23,20 +23,26 @@ export function InstructorCredentialsPage() {
   const [file, setFile] = useState<File | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ClassifiedError | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const loadDocs = useCallback(async () => {
-    setLoading(true);
+  const loadDocs = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await instructorService.listDocuments();
       setDocs(res.documentos);
       setError(null);
-    } catch {
-      setError('Erro ao carregar documentos enviados.');
+    } catch (err) {
+      setError(classifyError(err, 'Erro ao carregar documentos enviados.'));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -58,7 +64,7 @@ export function InstructorCredentialsPage() {
       setSuccess('Dados de autorização profissional atualizados.');
       pushToast('Autorização salva.', 'success');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao salvar credenciais.');
+      setError(classifyError(err, 'Erro ao salvar credenciais.'));
     } finally {
       setBusy(false);
     }
@@ -67,7 +73,9 @@ export function InstructorCredentialsPage() {
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError('Selecione um arquivo (PDF, PNG, JPG ou TXT de até 5 MB).');
+      setError(
+        classifyError(new Error('Selecione um arquivo (PDF, PNG, JPG ou TXT de até 5 MB).'))
+      );
       return;
     }
     setBusy(true);
@@ -78,9 +86,9 @@ export function InstructorCredentialsPage() {
       setFile(null);
       setSuccess('Documento demonstrativo enviado para o armazenamento privado!');
       pushToast('Documento enviado com segurança!', 'success');
-      await loadDocs();
+      await loadDocs(docs.length > 0);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro no envio do documento.');
+      setError(classifyError(err, 'Erro no envio do documento.'));
     } finally {
       setBusy(false);
     }
@@ -106,7 +114,7 @@ export function InstructorCredentialsPage() {
           </div>
         )}
 
-        <ErrorBanner message={error} />
+        <ErrorState error={error} onRetry={() => loadDocs(docs.length > 0)} />
         <SuccessBanner message={success} />
 
         <div className="grid g2">
@@ -183,10 +191,12 @@ export function InstructorCredentialsPage() {
 
         <Card className="stack">
           <h2>Documentos enviados ({docs.length})</h2>
-          {loading ? (
-            <LoadingState message="Carregando documentos..." />
+          {refreshing && <RefreshingBar message="Atualizando documentos enviados..." />}
+          {loading && docs.length === 0 ? (
+            <DocumentsSkeleton />
           ) : docs.length === 0 ? (
             <EmptyState
+              icon="file"
               title="Nenhum documento enviado"
               description="Envie sua credencial e CNH demonstrativa acima para análise administrativa."
             />

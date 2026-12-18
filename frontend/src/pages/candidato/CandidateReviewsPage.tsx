@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
 import { StarIcon } from '../../components/Icons';
-import { Badge, Button, Card, FormField, Select } from '../../components/ui';
+import { Badge, Button, Card, FormField, ReviewsSkeleton, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -24,17 +24,21 @@ export function CandidateReviewsPage() {
   const [comentario, setComentario] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const [bookRes, revRes] = await Promise.all([
         bookingService.list('CONCLUIDO'),
         bookingService.listMyReviews(),
       ]);
+      hasLoadedRef.current = true;
       const pending = bookRes.agendamentos.filter((b) => !b.avaliacao_id);
       setEligibleBookings(pending);
       setMyReviews(revRes.avaliacoes);
@@ -43,11 +47,12 @@ export function CandidateReviewsPage() {
       } else if (pending.length > 0 && !pending.some((b) => b.id === selectedBookingId)) {
         setSelectedBookingId(pending[0].id);
       }
-      setError(null);
-    } catch {
-      setError('Erro ao carregar avaliações.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [preselected, selectedBookingId]);
 
@@ -60,12 +65,9 @@ export function CandidateReviewsPage() {
     if (!selectedBookingId) return;
     setSubmitting(true);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.createReview(selectedBookingId, nota, comentario.trim());
-      const msg = 'Avaliação enviada com sucesso! A média do instrutor foi recalculada.';
-      setSuccess(msg);
-      pushToast('Avaliação registrada!', 'success');
+      pushToast('Avaliação enviada! A média do instrutor foi recalculada.', 'success');
       setComentario('');
       setNota(5);
       await load();
@@ -87,19 +89,28 @@ export function CandidateReviewsPage() {
           </p>
         </div>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando avaliações..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando avaliações..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <ReviewsSkeleton statusText="Carregando avaliações..." />
         ) : (
           <div className="grid g2">
             <Card className="stack">
               <h2>Avaliar aula concluída</h2>
               {eligibleBookings.length === 0 ? (
                 <EmptyState
+                  icon={<StarIcon />}
                   title="Nenhuma aula pendente de avaliação"
                   description="Todas as suas aulas concluídas já foram avaliadas. Assim que uma nova aula for concluída, ela aparecerá aqui."
+                  action={
+                    <Link to="/candidato/aulas" className="btn btn-outline btn-sm">
+                      Ver minhas aulas
+                    </Link>
+                  }
                 />
               ) : (
                 <form onSubmit={handleSubmit} className="stack">

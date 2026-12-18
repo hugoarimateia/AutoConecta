@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
 import { DemoMap } from '../../components/DemoMap';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
-import { MapPinIcon, SlidersIcon, StarIcon } from '../../components/Icons';
+import { EmptyState, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { MapPinIcon, SearchIcon, SlidersIcon, StarIcon } from '../../components/Icons';
 import {
   Avatar,
   Badge,
@@ -13,6 +13,7 @@ import {
   FilterChip,
   FormField,
   Input,
+  InstructorCardsSkeleton,
   SearchBar,
   Select,
 } from '../../components/ui';
@@ -36,7 +37,9 @@ export function SearchInstructorsPage() {
   const [showMap, setShowMap] = useState(false);
   const [instructors, setInstructors] = useState<InstructorCard[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const runSearch = useCallback(
     async (override?: {
@@ -50,7 +53,11 @@ export function SearchInstructorsPage() {
       ordenar?: string;
       coords?: { lat: number; lng: number } | null;
     }) => {
-      setLoading(true);
+      if (hasLoadedRef.current) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       const nextCoords = override && 'coords' in override ? override.coords : coords;
       try {
@@ -66,11 +73,13 @@ export function SearchInstructorsPage() {
           lat: nextCoords?.lat,
           lng: nextCoords?.lng,
         });
+        hasLoadedRef.current = true;
         setInstructors(res.instrutores);
-      } catch {
-        setError('Erro ao pesquisar instrutores.');
+      } catch (err) {
+        setError(err);
       } finally {
         setLoading(false);
+        setRefreshing(false);
       }
     },
     [q, municipio, uf, precoMax, notaMin, cambio, diaSemana, ordenar, coords]
@@ -245,12 +254,15 @@ export function SearchInstructorsPage() {
 
         {showMap && instructors.length > 0 && <DemoMap instructors={instructors} />}
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando resultados..." />}
 
-        {loading ? (
-          <LoadingState message="Buscando instrutores verificados..." />
+        {error ? (
+          <ErrorState error={error} onRetry={() => runSearch()} retrying={refreshing} />
+        ) : loading ? (
+          <InstructorCardsSkeleton count={4} statusText="Buscando instrutores verificados..." />
         ) : instructors.length === 0 ? (
           <EmptyState
+            icon={<SearchIcon />}
             title="Nenhum instrutor encontrado"
             description="Ajuste o termo de busca ou remova alguns filtros aplicados."
             action={

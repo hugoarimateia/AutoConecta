@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
-import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { CalendarIcon } from '../../components/Icons';
+import { AvailabilitySkeleton, Button, Card, FormField, Input, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { instructorService } from '../../services/instructor.service';
@@ -17,32 +18,36 @@ export function InstructorAvailabilityPage() {
   const [regiao, setRegiao] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await instructorService.listAvailabilities();
+      hasLoadedRef.current = true;
       setItems(res.disponibilidades);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar horários configurados.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await instructorService.createAvailability({
         dia_semana: Number(diaSemana),
@@ -50,7 +55,6 @@ export function InstructorAvailabilityPage() {
         hora_fim: horaFim,
         regiao_atendimento: regiao.trim() || undefined,
       });
-      setSuccess('Janela de disponibilidade adicionada!');
       pushToast('Disponibilidade salva.', 'success');
       setRegiao('');
       await load();
@@ -63,10 +67,8 @@ export function InstructorAvailabilityPage() {
 
   async function handleDelete(id: number) {
     setError(null);
-    setSuccess(null);
     try {
       await instructorService.deleteAvailability(id);
-      setSuccess('Janela removida com sucesso.');
       pushToast('Janela removida.', 'info');
       await load();
     } catch (err) {
@@ -85,16 +87,21 @@ export function InstructorAvailabilityPage() {
           </p>
         </div>
 
+        {refreshing && <RefreshingBar message="Atualizando horários..." />}
+
         <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
 
         <div className="grid g-asym">
           <Card className="stack">
             <h2>Horários configurados ({items.length})</h2>
-            {loading ? (
-              <LoadingState message="Carregando horários..." />
+            {loadError && !hasLoadedRef.current ? (
+              <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+            ) : loading ? (
+              <AvailabilitySkeleton statusText="Carregando horários..." />
             ) : items.length === 0 ? (
               <EmptyState
+                icon={<CalendarIcon />}
+                compact
                 title="Nenhuma disponibilidade cadastrada"
                 description="Adicione pelo menos uma janela semanal no formulário ao lado."
               />

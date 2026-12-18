@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { DocumentIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, FormField, Input, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -35,17 +36,21 @@ export function InstructorLessonLogPage() {
   const [observacoes, setObservacoes] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const [bookRes, logsRes] = await Promise.all([
         bookingService.list('CONFIRMADO'),
         bookingService.listLessonLogs(),
       ]);
+      hasLoadedRef.current = true;
       setConfirmedBookings(bookRes.agendamentos);
       setLogs(logsRes.registros);
 
@@ -58,16 +63,17 @@ export function InstructorLessonLogPage() {
       } else {
         setSelectedBookingId(0);
       }
-      setError(null);
-    } catch {
-      setError('Erro ao carregar aulas para registro.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [preselectedId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   function handleSelectBooking(bookingId: number) {
@@ -83,15 +89,12 @@ export function InstructorLessonLogPage() {
     if (!selectedBookingId) return;
     setBusy(true);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.startLesson(
         selectedBookingId,
         horaInicioReal ? horaInicioReal.replace('T', ' ') : undefined
       );
-      const msg = `Início da aula #${selectedBookingId} registrado!`;
-      setSuccess(msg);
-      pushToast(msg, 'success');
+      pushToast(`Início da aula #${selectedBookingId} registrado!`, 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao iniciar aula.');
@@ -105,7 +108,6 @@ export function InstructorLessonLogPage() {
     if (!selectedBookingId) return;
     setBusy(true);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.completeLesson(selectedBookingId, {
         hora_inicio_real: horaInicioReal.replace('T', ' '),
@@ -114,9 +116,6 @@ export function InstructorLessonLogPage() {
         pontos_melhoria: pontosMelhoria.trim(),
         observacoes: observacoes.trim() || undefined,
       });
-      setSuccess(
-        `Aula #${selectedBookingId} concluída! O relatório já está disponível no painel de progresso do candidato.`
-      );
       pushToast('Aula concluída e relatório liberado!', 'success');
       setExercicios('');
       setPontosMelhoria('');
@@ -142,19 +141,29 @@ export function InstructorLessonLogPage() {
           </p>
         </div>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando registros..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando aulas confirmadas..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={2} statusText="Carregando aulas confirmadas..." />
         ) : (
           <div className="grid g2">
             <Card className="stack">
               <h2>Concluir aula confirmada</h2>
               {confirmedBookings.length === 0 ? (
                 <EmptyState
+                  icon={<DocumentIcon />}
+                  compact
                   title="Nenhuma aula confirmada pendente de conclusão"
                   description="Confirme solicitações na aba Agenda para poder registrá-las aqui."
+                  action={
+                    <Link to="/instrutor/agenda" className="btn btn-outline btn-sm">
+                      Abrir agenda
+                    </Link>
+                  }
                 />
               ) : (
                 <form onSubmit={handleCompleteLesson} className="stack">

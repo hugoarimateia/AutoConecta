@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { EmptyState, ErrorState, RefreshingBar } from '../../components/Feedback';
 import { CalendarIcon, DocumentIcon, MapPinIcon, SearchIcon, StarIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Avatar, Badge, Button, Card, DashboardStat, SearchBar } from '../../components/ui';
+import { Avatar, Badge, Button, Card, DashboardSkeleton, DashboardStat, SearchBar } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { bookingService } from '../../services/booking.service';
 import { instructorService } from '../../services/instructor.service';
@@ -21,31 +21,40 @@ export function CandidateHomePage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoMsg, setGeoMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (hasLoadedRef.current) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    try {
+      const [instRes, bookRes] = await Promise.all([
+        instructorService.search({
+          ordenar: 'nota_desc',
+          lat: coords?.lat,
+          lng: coords?.lng,
+        }),
+        bookingService.list(),
+      ]);
+      hasLoadedRef.current = true;
+      setInstructors(instRes.instrutores);
+      setBookings(bookRes.agendamentos);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [coords]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const [instRes, bookRes] = await Promise.all([
-          instructorService.search({
-            ordenar: 'nota_desc',
-            lat: coords?.lat,
-            lng: coords?.lng,
-          }),
-          bookingService.list(),
-        ]);
-        setInstructors(instRes.instrutores);
-        setBookings(bookRes.agendamentos);
-        setError(null);
-      } catch {
-        setError('Não foi possível carregar sua tela inicial.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [coords]);
+    void load();
+  }, [load]);
 
   function handleQuickSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -91,10 +100,15 @@ export function CandidateHomePage() {
                 {user?.municipio} – {user?.uf}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={requestBrowserLocation}>
-              <MapPinIcon />
-              <span>Usar localização</span>
-            </Button>
+            <div className="row" style={{ gap: 8 }}>
+              <Button variant="outline" size="sm" onClick={requestBrowserLocation}>
+                <MapPinIcon />
+                <span>Usar localização</span>
+              </Button>
+              <Link to="/candidato/aulas" className="btn btn-sm">
+                Minhas aulas
+              </Link>
+            </div>
           </div>
 
           <SearchBar
@@ -106,15 +120,63 @@ export function CandidateHomePage() {
             submitLabel="Buscar"
           />
 
-          {geoMsg && <small>{geoMsg}</small>}
+          <div className="row between">
+            {geoMsg ? <small>{geoMsg}</small> : <span />}
+            {refreshing && <RefreshingBar message="Atualizando recomendações..." />}
+          </div>
         </Card>
 
-        <ErrorBanner message={error} />
-
-        {loading ? (
-          <LoadingState message="Carregando aulas e recomendações..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <DashboardSkeleton variant="candidato" statusText="Carregando aulas e recomendações..." />
         ) : (
           <>
+            {Boolean(error) && <ErrorState error={error} onRetry={load} retrying={refreshing} />}
+
+            {nextConfirmed ? (
+              <Card className="stack-sm ac-reveal" style={{ borderLeft: '4px solid var(--accent)' }}>
+                <div className="row between">
+                  <div className="eyebrow yellow">Próximo compromisso</div>
+                  <StatusBadge status={nextConfirmed.status} />
+                </div>
+                <div className="row between">
+                  <div className="stack-sm" style={{ gap: 4 }}>
+                    <strong style={{ fontSize: '1.05rem' }}>
+                      {LABELS_SERVICO[nextConfirmed.tipo_servico] || nextConfirmed.tipo_servico} com{' '}
+                      {nextConfirmed.instrutor_nome}
+                    </strong>
+                    <small>
+                      {formatDateTime(nextConfirmed.data_hora)} · {nextConfirmed.ponto_encontro}
+                    </small>
+                  </div>
+                  <div className="row">
+                    {(nextConfirmed.status === 'CONFIRMADO' || nextConfirmed.status === 'CONCLUIDO') && (
+                      <Link
+                        to={`/candidato/mensagens?agendamento=${nextConfirmed.id}`}
+                        className="btn btn-outline btn-sm"
+                      >
+                        Abrir chat
+                      </Link>
+                    )}
+                    <Link to="/candidato/aulas" className="btn btn-sm">
+                      Gerenciar aula
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+            ) : (
+              <Card className="row between ac-reveal" style={{ borderLeft: '4px solid var(--border-strong)' }}>
+                <div className="stack-sm" style={{ gap: 2 }}>
+                  <strong>Nenhuma aula marcada no momento</strong>
+                  <small>Explore os instrutores aprovados para agendar seu próximo horário.</small>
+                </div>
+                <Link to="/candidato/buscar" className="btn btn-sm">
+                  Buscar instrutores
+                </Link>
+              </Card>
+            )}
+
             <div className="grid g3">
               <DashboardStat
                 label="Aulas ativas"
@@ -137,37 +199,6 @@ export function CandidateHomePage() {
               />
             </div>
 
-            {nextConfirmed && (
-              <Card className="stack-sm" style={{ borderLeft: '4px solid var(--accent)' }}>
-                <div className="eyebrow yellow">Próximo compromisso</div>
-                <div className="row between">
-                  <div className="stack-sm" style={{ gap: 4 }}>
-                    <strong style={{ fontSize: '1.05rem' }}>
-                      {LABELS_SERVICO[nextConfirmed.tipo_servico] || nextConfirmed.tipo_servico} com{' '}
-                      {nextConfirmed.instrutor_nome}
-                    </strong>
-                    <small>
-                      {formatDateTime(nextConfirmed.data_hora)} · {nextConfirmed.ponto_encontro}
-                    </small>
-                  </div>
-                  <div className="row">
-                    <StatusBadge status={nextConfirmed.status} />
-                    {(nextConfirmed.status === 'CONFIRMADO' || nextConfirmed.status === 'CONCLUIDO') && (
-                      <Link
-                        to={`/candidato/mensagens?agendamento=${nextConfirmed.id}`}
-                        className="btn btn-outline btn-sm"
-                      >
-                        Abrir chat
-                      </Link>
-                    )}
-                    <Link to="/candidato/aulas" className="btn btn-sm">
-                      Detalhes
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            )}
-
             <section className="stack">
               <div className="row between">
                 <h2>Instrutores recomendados</h2>
@@ -178,8 +209,14 @@ export function CandidateHomePage() {
 
               {instructors.length === 0 ? (
                 <EmptyState
+                  icon={<SearchIcon />}
                   title="Nenhum instrutor disponível no momento"
                   description="Ainda não há instrutores aprovados com autorização válida."
+                  action={
+                    <Link to="/candidato/buscar" className="btn btn-outline btn-sm">
+                      Ir para busca detalhada
+                    </Link>
+                  }
                 />
               ) : (
                 <div className="grid g2">

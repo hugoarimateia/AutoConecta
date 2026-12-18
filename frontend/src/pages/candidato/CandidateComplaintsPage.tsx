@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { AlertIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Input, Select } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, FormField, Input, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -18,24 +19,29 @@ export function CandidateComplaintsPage() {
   const [descricao, setDescricao] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const [bookRes, compRes] = await Promise.all([
         bookingService.list(),
         bookingService.listComplaints(),
       ]);
+      hasLoadedRef.current = true;
       setBookings(bookRes.agendamentos);
       setComplaints(compRes.denuncias);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar ocorrências.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -47,7 +53,6 @@ export function CandidateComplaintsPage() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.createComplaint({
         agendamento_id: agendamentoId ? Number(agendamentoId) : null,
@@ -57,8 +62,7 @@ export function CandidateComplaintsPage() {
       setMotivo('');
       setDescricao('');
       setAgendamentoId('');
-      setSuccess('Ocorrência registrada e encaminhada para análise administrativa (US16).');
-      pushToast('Ocorrência enviada para análise.', 'success');
+      pushToast('Ocorrência registrada e encaminhada para análise administrativa.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao registrar ocorrência.');
@@ -78,11 +82,14 @@ export function CandidateComplaintsPage() {
           </p>
         </div>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando ocorrências..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando ocorrências..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={2} statusText="Carregando ocorrências..." />
         ) : (
           <div className="grid g2">
             <Card>
@@ -136,6 +143,8 @@ export function CandidateComplaintsPage() {
               <h2>Minhas ocorrências ({complaints.length})</h2>
               {complaints.length === 0 ? (
                 <EmptyState
+                  icon={<AlertIcon />}
+                  compact
                   title="Nenhuma ocorrência registrada"
                   description="Caso enfrente algum problema em um atendimento, registre no formulário ao lado."
                 />

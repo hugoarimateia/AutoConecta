@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback';
+import { EmptyState, ErrorState, RefreshingBar } from '../../components/Feedback';
 import { WalletIcon } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Badge, Card, DashboardStat, Select } from '../../components/ui';
+import { Badge, Card, DashboardStat, FinanceSkeleton, Select } from '../../components/ui';
 import { bookingService } from '../../services/booking.service';
 import { PaymentItem } from '../../types';
 import { formatCurrency, formatDateTime, LABELS_MEIO_PAGAMENTO } from '../../utils/format';
@@ -22,20 +22,25 @@ export function InstructorFinancePage() {
     qtd_recusados: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await bookingService.listPayments(statusFilter || undefined);
+      hasLoadedRef.current = true;
       setItems(res.items);
       setFeePercent(res.percentual_taxa);
       if (res.resumo) setResumo(res.resumo);
       setError(null);
-    } catch {
-      setError('Erro ao carregar dados financeiros.');
+    } catch (err) {
+      setError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [statusFilter]);
 
@@ -60,10 +65,12 @@ export function InstructorFinancePage() {
           <Badge tone="accent">Simulação acadêmica · Taxa {feePercent}%</Badge>
         </div>
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando resumo financeiro..." />}
 
-        {loading ? (
-          <LoadingState message="Calculando resumo financeiro..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <FinanceSkeleton statusText="Calculando resumo financeiro..." />
         ) : (
           <>
             <div className="grid g3">
@@ -131,6 +138,8 @@ export function InstructorFinancePage() {
 
               {items.length === 0 ? (
                 <EmptyState
+                  icon={<WalletIcon />}
+                  compact
                   title="Nenhum lançamento encontrado"
                   description="Pagamentos demonstrativos vinculados às suas aulas aparecerão aqui."
                 />

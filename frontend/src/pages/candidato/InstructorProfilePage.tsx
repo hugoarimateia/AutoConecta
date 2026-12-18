@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
+import { ErrorState } from '../../components/Feedback';
 import { CarIcon, StarIcon } from '../../components/Icons';
-import { Avatar, Badge, Card } from '../../components/ui';
+import { Avatar, Badge, Card, InstructorProfileSkeleton } from '../../components/ui';
 import { instructorService } from '../../services/instructor.service';
 import { InstructorDetail } from '../../types';
 import { DIAS_SEMANA, formatCurrency, formatDateOnly } from '../../utils/format';
@@ -12,23 +12,24 @@ export function InstructorProfilePage() {
   const { id } = useParams();
   const [instructor, setInstructor] = useState<InstructorDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await instructorService.getPublicProfile(Number(id));
+      setInstructor(res.instrutor);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await instructorService.getPublicProfile(Number(id));
-        setInstructor(res.instrutor);
-      } catch {
-        setError('Não foi possível carregar o perfil do instrutor.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [id]);
+    void load();
+  }, [load]);
 
   return (
     <AppShell sectionTitle="Perfil do instrutor">
@@ -44,10 +45,10 @@ export function InstructorProfilePage() {
           )}
         </div>
 
-        <ErrorBanner message={error} />
-
-        {loading ? (
-          <LoadingState message="Carregando perfil profissional..." />
+        {error ? (
+          <ErrorState error={error} onRetry={load} retrying={loading} />
+        ) : loading ? (
+          <InstructorProfileSkeleton statusText="Carregando perfil profissional..." />
         ) : instructor ? (
           <>
             <Card elevated className="stack">

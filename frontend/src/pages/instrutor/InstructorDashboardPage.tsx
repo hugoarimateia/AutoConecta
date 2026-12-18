@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
 import {
   CalendarIcon,
   CarIcon,
@@ -12,7 +12,7 @@ import {
   WalletIcon,
 } from '../../components/Icons';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Avatar, Badge, Button, Card, DashboardStat, Switch } from '../../components/ui';
+import { Avatar, Badge, Button, Card, DashboardSkeleton, DashboardStat, Switch } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
@@ -29,48 +29,51 @@ export function InstructorDashboardPage() {
   const [receitaBruta, setReceitaBruta] = useState(0);
   const [valorLiquido, setValorLiquido] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const [bookRes, payRes, vehRes] = await Promise.all([
         bookingService.list(),
         bookingService.listPayments(),
         instructorService.listVehicles(),
       ]);
+      hasLoadedRef.current = true;
       setBookings(bookRes.agendamentos);
       setVehicles(vehRes.veiculos);
       if (payRes.resumo) {
         setReceitaBruta(payRes.resumo.receita_bruta);
         setValorLiquido(payRes.resumo.valor_liquido);
       }
-      setError(null);
-    } catch {
-      setError('Não foi possível carregar os dados do painel do instrutor.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   async function handleQuickDecision(id: number, acao: 'CONFIRMAR' | 'RECUSAR') {
     setBusyId(id);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.updateStatus(id, acao);
       const msg =
         acao === 'CONFIRMAR'
           ? `Agendamento #${id} confirmado com sucesso.`
           : `Agendamento #${id} recusado.`;
-      setSuccess(msg);
       pushToast(msg, acao === 'CONFIRMAR' ? 'success' : 'info');
       await load();
     } catch (err) {
@@ -90,7 +93,6 @@ export function InstructorDashboardPage() {
       const msg = nextValue
         ? 'Você está disponível para receber novas solicitações.'
         : 'Recebimento de novas solicitações pausado.';
-      setSuccess(msg);
       pushToast(msg, 'info');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao alterar disponibilidade.');
@@ -100,6 +102,7 @@ export function InstructorDashboardPage() {
   }
 
   const pendingRequests = bookings.filter((b) => b.status === 'SOLICITADO');
+  const nextConfirmedLesson = bookings.find((b) => b.status === 'CONFIRMADO');
   const confirmedCount = bookings.filter((b) => b.status === 'CONFIRMADO').length;
   const completedCount = bookings.filter((b) => b.status === 'CONCLUIDO').length;
   const primaryVehicle = vehicles[0];
@@ -160,13 +163,43 @@ export function InstructorDashboardPage() {
           />
         </Card>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando painel do instrutor..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando painel do instrutor..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <DashboardSkeleton variant="instrutor" statusText="Carregando painel do instrutor..." />
         ) : (
           <>
+            {nextConfirmedLesson && (
+              <Card className="stack-sm ac-reveal" style={{ borderLeft: '4px solid var(--accent)' }}>
+                <div className="row between">
+                  <div className="eyebrow yellow">Próxima aula confirmada</div>
+                  <StatusBadge status={nextConfirmedLesson.status} />
+                </div>
+                <div className="row between">
+                  <div className="stack-sm" style={{ gap: 2 }}>
+                    <strong>
+                      {LABELS_SERVICO[nextConfirmedLesson.tipo_servico] || nextConfirmedLesson.tipo_servico} com{' '}
+                      {nextConfirmedLesson.candidato_nome}
+                    </strong>
+                    <small>
+                      {formatDateTime(nextConfirmedLesson.data_hora)} · {nextConfirmedLesson.ponto_encontro}
+                    </small>
+                  </div>
+                  <div className="row">
+                    <Link to={`/instrutor/aulas?agendamento=${nextConfirmedLesson.id}`} className="btn btn-sm">
+                      Registrar aula
+                    </Link>
+                    <Link to={`/instrutor/mensagens?agendamento=${nextConfirmedLesson.id}`} className="btn btn-outline btn-sm">
+                      Chat
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+            )}
             <div className="grid g4">
               <DashboardStat
                 label="Ganhos líquidos (demo)"
@@ -239,7 +272,17 @@ export function InstructorDashboardPage() {
                   </Link>
                 </div>
                 {pendingRequests.length === 0 ? (
-                  <p className="muted">Nenhuma solicitação aguardando resposta no momento.</p>
+                  <EmptyState
+                    compact
+                    icon={<CalendarIcon />}
+                    title="Sem solicitações pendentes"
+                    description="Novos pedidos de agendamento de candidatos aparecerão aqui."
+                    action={
+                      <Link to="/instrutor/disponibilidade" className="btn btn-outline btn-sm">
+                        Revisar horários
+                      </Link>
+                    }
+                  />
                 ) : (
                   <div className="stack-sm">
                     {pendingRequests.map((req) => (
@@ -262,6 +305,7 @@ export function InstructorDashboardPage() {
                         <div className="row">
                           <Button
                             size="sm"
+                            loading={busyId === req.id}
                             disabled={busyId === req.id}
                             onClick={() => handleQuickDecision(req.id, 'CONFIRMAR')}
                           >

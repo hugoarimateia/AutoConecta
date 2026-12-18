@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { prefetchRoute } from '../routes/lazyPages';
 import {
   AlertIcon,
   CalendarIcon,
@@ -74,11 +75,59 @@ function roleRootPath(perfil?: string): string {
   return '/candidato';
 }
 
+interface AppShellContextValue {
+  setNestedTitle: (title?: string) => void;
+}
+
+const AppShellContext = createContext<AppShellContextValue | null>(null);
+
 export function AppShell({
   sectionTitle,
+  isPersistentRoot = false,
   children,
 }: {
   sectionTitle?: string;
+  isPersistentRoot?: boolean;
+  children: React.ReactNode;
+}) {
+  const parentShell = useContext(AppShellContext);
+  const location = useLocation();
+  const [nestedTitle, setNestedTitle] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isPersistentRoot && parentShell) {
+      parentShell.setNestedTitle(sectionTitle);
+      return () => parentShell.setNestedTitle(undefined);
+    }
+    return undefined;
+  }, [isPersistentRoot, parentShell, sectionTitle]);
+
+  // Quando envolvido pelo shell persistente de rota, preserva sidebar/topbar montados e anima apenas o conteúdo
+  if (!isPersistentRoot && parentShell) {
+    return (
+      <div key={location.pathname} className="ac-page-enter">
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <PersistentAppShellInner
+      sectionTitle={nestedTitle || sectionTitle}
+      setNestedTitle={setNestedTitle}
+    >
+      {children}
+    </PersistentAppShellInner>
+  );
+}
+
+function PersistentAppShellInner({
+  sectionTitle,
+  setNestedTitle,
+  children,
+}: {
+  sectionTitle?: string;
+  setNestedTitle: (title?: string) => void;
   children: React.ReactNode;
 }) {
   const { user, logout } = useAuth();
@@ -125,8 +174,10 @@ export function AppShell({
           { label: currentLabel },
         ];
 
+  const shellCtxValue = useMemo(() => ({ setNestedTitle }), [setNestedTitle]);
+
   return (
-    <>
+    <AppShellContext.Provider value={shellCtxValue}>
       <a href="#main-content" className="skip-link">
         Pular para o conteúdo principal
       </a>
@@ -134,7 +185,7 @@ export function AppShell({
       <div className="shell">
         <aside className="side" aria-label="Menu principal">
           <div className="side-brand row between">
-            <BrandLogo variant="auto" size="md" />
+            <BrandLogo variant="auto" size="md" priority />
           </div>
 
           <div className="side-user-card">
@@ -165,6 +216,8 @@ export function AppShell({
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onMouseEnter={() => prefetchRoute(item.to)}
+                onFocus={() => prefetchRoute(item.to)}
                 className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               >
                 {item.icon}
@@ -199,7 +252,7 @@ export function AppShell({
               >
                 <MenuIcon />
               </button>
-              <BrandLogo variant="auto" size="sm" />
+              <BrandLogo variant="auto" size="sm" priority />
             </div>
 
             <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
@@ -236,6 +289,8 @@ export function AppShell({
               key={item.to}
               to={item.to}
               end={item.end}
+              onTouchStart={() => prefetchRoute(item.to)}
+              onFocus={() => prefetchRoute(item.to)}
               className={({ isActive }) => `mobile-bottom-link ${isActive ? 'active' : ''}`}
             >
               {item.icon}
@@ -281,6 +336,7 @@ export function AppShell({
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onMouseEnter={() => prefetchRoute(item.to)}
                 onClick={() => setDrawerOpen(false)}
                 className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               >
@@ -298,6 +354,6 @@ export function AppShell({
           </div>
         </Drawer>
       </div>
-    </>
+    </AppShellContext.Provider>
   );
 }

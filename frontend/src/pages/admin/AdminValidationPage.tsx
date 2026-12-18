@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { ShieldIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Select } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, FormField, Select } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { adminService, AdminInstructorItem } from '../../services/admin.service';
 import { ApiError } from '../../services/api';
@@ -18,20 +19,25 @@ export function AdminValidationPage() {
   const [justificativa, setJustificativa] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await adminService.listInstructors(statusFilter || undefined);
+      hasLoadedRef.current = true;
       setInstructors(res.instrutores);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar fila de instrutores.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [statusFilter]);
 
@@ -50,15 +56,12 @@ export function AdminValidationPage() {
     if (!selected) return;
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await adminService.decideInstructor(selected.id, {
         status_validacao: decisaoStatus,
         justificativa: justificativa.trim(),
       });
-      const msg = `Decisão (${decisaoStatus}) registrada na auditoria para o instrutor ${selected.nome}.`;
-      setSuccess(msg);
-      pushToast('Decisão administrativa auditada!', 'success');
+      pushToast(`Decisão (${decisaoStatus}) registrada para ${selected.nome}.`, 'success');
       setSelected(null);
       await load();
     } catch (err) {
@@ -98,13 +101,17 @@ export function AdminValidationPage() {
           AutoConecta e não representa credenciamento oficial emitido por órgãos de trânsito.
         </div>
 
-        <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
+        {refreshing && <RefreshingBar message="Atualizando fila de validação..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando cadastros profissionais..." />
+        <ErrorBanner message={error} />
+
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={3} statusText="Carregando cadastros profissionais..." />
         ) : instructors.length === 0 ? (
           <EmptyState
+            icon={<ShieldIcon />}
             title="Nenhum instrutor encontrado"
             description="Não existem instrutores no filtro selecionado."
           />

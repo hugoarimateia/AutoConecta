@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { CalendarIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, Tabs } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, Tabs } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -16,21 +17,26 @@ export function CandidateBookingsPage() {
   const [allBookings, setAllBookings] = useState<Booking[]>([]);
   const [statusFilter, setStatusFilter] = useState('TODOS');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await bookingService.list();
+      hasLoadedRef.current = true;
       setAllBookings(res.agendamentos);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar seus agendamentos.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -75,12 +81,9 @@ export function CandidateBookingsPage() {
     const bookingId = cancelTarget.id;
     setBusyId(bookingId);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.updateStatus(bookingId, 'CANCELAR', 'Cancelado pelo candidato.');
-      const msg = `Agendamento #${bookingId} cancelado.`;
-      setSuccess(msg);
-      pushToast(msg, 'info');
+      pushToast(`Agendamento #${bookingId} cancelado.`, 'info');
       setCancelTarget(null);
       await load();
     } catch (err) {
@@ -93,14 +96,12 @@ export function CandidateBookingsPage() {
   async function handleRespondReschedule(bookingId: number, decisao: 'ACEITAR' | 'RECUSAR') {
     setBusyId(bookingId);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.respondReschedule(bookingId, decisao);
       const msg =
         decisao === 'ACEITAR'
           ? `Novo horário aceito e confirmado para a aula #${bookingId}.`
           : `Proposta recusada para a aula #${bookingId}.`;
-      setSuccess(msg);
       pushToast(msg, decisao === 'ACEITAR' ? 'success' : 'info');
       await load();
     } catch (err) {
@@ -125,20 +126,25 @@ export function CandidateBookingsPage() {
           </Link>
         </div>
 
-        <Tabs
-          ariaLabel="Filtrar aulas por situação"
-          items={tabItems}
-          activeKey={statusFilter}
-          onChange={setStatusFilter}
-        />
+        <div className="row between">
+          <Tabs
+            ariaLabel="Filtrar aulas por situação"
+            items={tabItems}
+            activeKey={statusFilter}
+            onChange={setStatusFilter}
+          />
+          {refreshing && <RefreshingBar message="Atualizando aulas..." />}
+        </div>
 
         <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
 
-        {loading ? (
-          <LoadingState message="Carregando agendamentos..." />
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={3} statusText="Carregando agendamentos..." />
         ) : bookings.length === 0 ? (
           <EmptyState
+            icon={<CalendarIcon />}
             title="Nenhum agendamento encontrado"
             description="Pesquise um instrutor verificado para solicitar sua primeira aula prática."
             action={

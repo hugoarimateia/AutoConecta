@@ -37,6 +37,7 @@ export function Button({
     variantClass,
     size === 'sm' ? 'btn-sm' : '',
     block ? 'btn-block' : '',
+    loading ? 'is-loading' : '',
     className,
   ]
     .filter(Boolean)
@@ -50,6 +51,7 @@ export function Button({
       aria-busy={loading || undefined}
       {...rest}
     >
+      {loading && <span className="ac-btn-spinner" aria-hidden="true" />}
       {children}
     </button>
   );

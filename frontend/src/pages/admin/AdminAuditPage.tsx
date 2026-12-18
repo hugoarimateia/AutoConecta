@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../../components/AppShell';
-import { ErrorBanner, LoadingState } from '../../components/Feedback';
-import { Badge, Card, DataTable, Select } from '../../components/ui';
+import { ErrorState, RefreshingBar } from '../../components/Feedback';
+import { Badge, Card, DataTable, Select, TableSkeleton } from '../../components/ui';
 import { adminService } from '../../services/admin.service';
 import { AuditLog } from '../../types';
 import { formatDateTime } from '../../utils/format';
@@ -10,23 +10,29 @@ export function AdminAuditPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [entidade, setEntidade] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<unknown | null>(null);
+  const hasLoadedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const res = await adminService.listAudit({ entidade: entidade || undefined, limit: 150 });
+      hasLoadedRef.current = true;
+      setLogs(res.auditoria);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [entidade]);
 
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const res = await adminService.listAudit({ entidade: entidade || undefined, limit: 150 });
-        setLogs(res.auditoria);
-        setError(null);
-      } catch {
-        setError('Erro ao carregar registros de auditoria.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [entidade]);
+    void load();
+  }, [load]);
 
   return (
     <AppShell sectionTitle="Auditoria">
@@ -56,10 +62,12 @@ export function AdminAuditPage() {
           </div>
         </div>
 
-        <ErrorBanner message={error} />
+        {refreshing && <RefreshingBar message="Atualizando auditoria..." />}
 
-        {loading ? (
-          <LoadingState message="Carregando trilha de auditoria..." />
+        {error && !hasLoadedRef.current ? (
+          <ErrorState error={error} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <TableSkeleton rows={6} columns={5} statusText="Carregando trilha de auditoria..." />
         ) : (
           <Card>
             <DataTable

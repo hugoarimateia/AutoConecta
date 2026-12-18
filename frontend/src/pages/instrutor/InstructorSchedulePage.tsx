@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/AppShell';
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../components/Feedback';
+import { EmptyState, ErrorBanner, ErrorState, RefreshingBar } from '../../components/Feedback';
+import { CalendarIcon } from '../../components/Icons';
 import { Modal } from '../../components/Modal';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Button, Card, FormField, Input, Tabs } from '../../components/ui';
+import { BookingListSkeleton, Button, Card, FormField, Input, Tabs } from '../../components/ui';
 import { useToast } from '../../contexts/ToastContext';
 import { ApiError } from '../../services/api';
 import { bookingService } from '../../services/booking.service';
@@ -16,24 +17,29 @@ export function InstructorSchedulePage() {
   const [allBookings, setAllBookings] = useState<Booking[]>([]);
   const [statusFilter, setStatusFilter] = useState('TODOS');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<unknown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
   const [novaDataHora, setNovaDataHora] = useState('');
   const [motivoReag, setMotivoReag] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await bookingService.list();
+      hasLoadedRef.current = true;
       setAllBookings(res.agendamentos);
-      setError(null);
-    } catch {
-      setError('Erro ao carregar sua agenda e solicitações.');
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -76,11 +82,9 @@ export function InstructorSchedulePage() {
   async function handleStatus(id: number, acao: 'CONFIRMAR' | 'RECUSAR' | 'CANCELAR') {
     setBusyId(id);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.updateStatus(id, acao);
       const msg = `Agendamento #${id} atualizado (${acao}).`;
-      setSuccess(msg);
       pushToast(msg, acao === 'CONFIRMAR' ? 'success' : 'info');
       await load();
     } catch (err) {
@@ -95,15 +99,12 @@ export function InstructorSchedulePage() {
     if (!rescheduleTarget) return;
     setBusyId(rescheduleTarget.id);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.proposeReschedule(
         rescheduleTarget.id,
         novaDataHora.replace('T', ' '),
         motivoReag.trim()
       );
-      const msg = `Proposta de reagendamento enviada ao candidato para a aula #${rescheduleTarget.id}.`;
-      setSuccess(msg);
       pushToast('Proposta de reagendamento enviada.', 'success');
       setRescheduleTarget(null);
       setNovaDataHora('');
@@ -119,11 +120,9 @@ export function InstructorSchedulePage() {
   async function handleRespondReschedule(id: number, decisao: 'ACEITAR' | 'RECUSAR') {
     setBusyId(id);
     setError(null);
-    setSuccess(null);
     try {
       await bookingService.respondReschedule(id, decisao);
       const msg = `Resposta de reagendamento registrada para a aula #${id}.`;
-      setSuccess(msg);
       pushToast(msg, decisao === 'ACEITAR' ? 'success' : 'info');
       await load();
     } catch (err) {
@@ -148,22 +147,32 @@ export function InstructorSchedulePage() {
           </Link>
         </div>
 
-        <Tabs
-          ariaLabel="Filtrar agendamentos"
-          items={tabItems}
-          activeKey={statusFilter}
-          onChange={setStatusFilter}
-        />
+        <div className="row between">
+          <Tabs
+            ariaLabel="Filtrar agendamentos"
+            items={tabItems}
+            activeKey={statusFilter}
+            onChange={setStatusFilter}
+          />
+          {refreshing && <RefreshingBar message="Atualizando agenda..." />}
+        </div>
 
         <ErrorBanner message={error} />
-        <SuccessBanner message={success} />
 
-        {loading ? (
-          <LoadingState message="Carregando agendamentos..." />
+        {loadError && !hasLoadedRef.current ? (
+          <ErrorState error={loadError} onRetry={load} retrying={refreshing} />
+        ) : loading ? (
+          <BookingListSkeleton count={3} statusText="Carregando agendamentos..." />
         ) : bookings.length === 0 ? (
           <EmptyState
+            icon={<CalendarIcon />}
             title="Nenhum agendamento neste filtro"
             description="Novas solicitações de candidatos aparecerão aqui automaticamente."
+            action={
+              <Link to="/instrutor/disponibilidade" className="btn btn-outline btn-sm">
+                Configurar disponibilidade
+              </Link>
+            }
           />
         ) : (
           <div className="stack">
