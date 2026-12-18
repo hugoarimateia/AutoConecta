@@ -1,49 +1,84 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Skeleton } from './components/ui/Skeleton';
 import { AuthProvider, getHomePathForRole, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
-import { ProtectedRoute } from './routes/ProtectedRoute';
+import {
+  LazyAdminAuditPage,
+  LazyAdminBookingsPage,
+  LazyAdminComplaintsPage,
+  LazyAdminDashboardPage,
+  LazyAdminPaymentsPage,
+  LazyAdminUsersPage,
+  LazyAdminValidationPage,
+  LazyBookLessonPage,
+  LazyCandidateBookingsPage,
+  LazyCandidateComplaintsPage,
+  LazyCandidateHomePage,
+  LazyCandidateMessagesPage,
+  LazyCandidatePaymentsPage,
+  LazyCandidateProfilePage,
+  LazyCandidateProgressPage,
+  LazyCandidateReviewsPage,
+  LazyInstructorAvailabilityPage,
+  LazyInstructorCredentialsPage,
+  LazyInstructorDashboardPage,
+  LazyInstructorFinancePage,
+  LazyInstructorLessonLogPage,
+  LazyInstructorMessagesPage,
+  LazyInstructorProfilePage,
+  LazyInstructorSchedulePage,
+  LazyInstructorVehiclesPage,
+  LazyLandingPage,
+  LazyLegalPage,
+  LazyLoginPage,
+  LazyPublicInstructorProfilePage,
+  LazyRegisterPage,
+  LazySearchInstructorsPage,
+} from './routes/lazyPages';
+import { PersistentProtectedLayout } from './routes/ProtectedRoute';
 
-import { LandingPage } from './pages/public/LandingPage';
-import { LoginPage } from './pages/auth/LoginPage';
-import { RegisterPage } from './pages/auth/RegisterPage';
-import { LegalPage } from './pages/auth/LegalPage';
-
-import { CandidateHomePage } from './pages/candidato/CandidateHomePage';
-import { SearchInstructorsPage } from './pages/candidato/SearchInstructorsPage';
-import { InstructorProfilePage as PublicInstructorProfilePage } from './pages/candidato/InstructorProfilePage';
-import { BookLessonPage } from './pages/candidato/BookLessonPage';
-import { CandidateBookingsPage } from './pages/candidato/CandidateBookingsPage';
-import { CandidateProgressPage } from './pages/candidato/CandidateProgressPage';
-import { CandidatePaymentsPage } from './pages/candidato/CandidatePaymentsPage';
-import { CandidateReviewsPage } from './pages/candidato/CandidateReviewsPage';
-import { CandidateMessagesPage } from './pages/candidato/CandidateMessagesPage';
-import { CandidateProfilePage } from './pages/candidato/CandidateProfilePage';
-import { CandidateComplaintsPage } from './pages/candidato/CandidateComplaintsPage';
-
-import { InstructorDashboardPage } from './pages/instrutor/InstructorDashboardPage';
-import { InstructorSchedulePage } from './pages/instrutor/InstructorSchedulePage';
-import { InstructorAvailabilityPage } from './pages/instrutor/InstructorAvailabilityPage';
-import { InstructorLessonLogPage } from './pages/instrutor/InstructorLessonLogPage';
-import { InstructorVehiclesPage } from './pages/instrutor/InstructorVehiclesPage';
-import { InstructorCredentialsPage } from './pages/instrutor/InstructorCredentialsPage';
-import { InstructorFinancePage } from './pages/instrutor/InstructorFinancePage';
-import { InstructorMessagesPage } from './pages/instrutor/InstructorMessagesPage';
-import { InstructorProfilePage } from './pages/instrutor/InstructorProfilePage';
-
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
-import { AdminValidationPage } from './pages/admin/AdminValidationPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminBookingsPage } from './pages/admin/AdminBookingsPage';
-import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
-import { AdminComplaintsPage } from './pages/admin/AdminComplaintsPage';
-import { AdminAuditPage } from './pages/admin/AdminAuditPage';
+function PublicSuspenseFallback() {
+  return (
+    <div className="landing-page" aria-busy="true" aria-label="Carregando página">
+      <div className="landing-nav">
+        <div className="landing-inner row between" style={{ minHeight: 68 }}>
+          <Skeleton width={160} height={28} />
+          <div className="row">
+            <Skeleton width={74} height={34} />
+            <Skeleton width={104} height={34} />
+          </div>
+        </div>
+      </div>
+      <div className="landing-inner stack-lg ac-skeleton-group" style={{ paddingBlock: 'clamp(28px, 5vw, 56px)' }}>
+        <div className="grid g-asym" style={{ gap: 'var(--space-6)' }}>
+          <div className="stack">
+            <Skeleton width={210} height={24} shape="pill" />
+            <Skeleton width="90%" height={44} />
+            <Skeleton width="78%" height={44} />
+            <Skeleton width="92%" height={20} />
+            <div className="row">
+              <Skeleton width={156} height={44} />
+              <Skeleton width={162} height={44} />
+            </div>
+          </div>
+          <div className="ac-card elevated stack">
+            <Skeleton width="55%" height={18} />
+            <Skeleton width="100%" height={70} />
+            <Skeleton width="100%" height={70} />
+            <Skeleton width="100%" height={70} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function RootRedirect() {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <LandingPage />;
+  if (loading) return <PublicSuspenseFallback />;
+  if (!user) return <LazyLandingPage />;
   return <Navigate to={getHomePathForRole(user.perfil)} replace />;
 }
 
@@ -53,236 +88,55 @@ export function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
-            <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/cadastro" element={<RegisterPage />} />
-          <Route path="/termos" element={<LegalPage />} />
+            <Suspense fallback={<PublicSuspenseFallback />}>
+              <Routes>
+                <Route path="/" element={<RootRedirect />} />
+                <Route path="/login" element={<LazyLoginPage />} />
+                <Route path="/cadastro" element={<LazyRegisterPage />} />
+                <Route path="/termos" element={<LazyLegalPage />} />
 
-          {/* Módulo Candidato */}
-          <Route
-            path="/candidato"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateHomePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/buscar"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <SearchInstructorsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/instrutores/:id"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <PublicInstructorProfilePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/agendar/:id"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <BookLessonPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/aulas"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateBookingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/progresso"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateProgressPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/pagamentos"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidatePaymentsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/avaliacoes"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateReviewsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/mensagens"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateMessagesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/denuncias"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateComplaintsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/candidato/perfil"
-            element={
-              <ProtectedRoute allowedRoles={['CANDIDATO']}>
-                <CandidateProfilePage />
-              </ProtectedRoute>
-            }
-          />
+                {/* Módulo Candidato com AppShell persistente */}
+                <Route element={<PersistentProtectedLayout allowedRoles={['CANDIDATO']} />}>
+                  <Route path="/candidato" element={<LazyCandidateHomePage />} />
+                  <Route path="/candidato/buscar" element={<LazySearchInstructorsPage />} />
+                  <Route path="/candidato/instrutores/:id" element={<LazyPublicInstructorProfilePage />} />
+                  <Route path="/candidato/agendar/:id" element={<LazyBookLessonPage />} />
+                  <Route path="/candidato/aulas" element={<LazyCandidateBookingsPage />} />
+                  <Route path="/candidato/progresso" element={<LazyCandidateProgressPage />} />
+                  <Route path="/candidato/pagamentos" element={<LazyCandidatePaymentsPage />} />
+                  <Route path="/candidato/avaliacoes" element={<LazyCandidateReviewsPage />} />
+                  <Route path="/candidato/mensagens" element={<LazyCandidateMessagesPage />} />
+                  <Route path="/candidato/denuncias" element={<LazyCandidateComplaintsPage />} />
+                  <Route path="/candidato/perfil" element={<LazyCandidateProfilePage />} />
+                </Route>
 
-          {/* Módulo Instrutor */}
-          <Route
-            path="/instrutor"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/agenda"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorSchedulePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/disponibilidade"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorAvailabilityPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/aulas"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorLessonLogPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/veiculos"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorVehiclesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/credenciais"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorCredentialsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/financeiro"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorFinancePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/mensagens"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorMessagesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/instrutor/perfil"
-            element={
-              <ProtectedRoute allowedRoles={['INSTRUTOR']}>
-                <InstructorProfilePage />
-              </ProtectedRoute>
-            }
-          />
+                {/* Módulo Instrutor com AppShell persistente */}
+                <Route element={<PersistentProtectedLayout allowedRoles={['INSTRUTOR']} />}>
+                  <Route path="/instrutor" element={<LazyInstructorDashboardPage />} />
+                  <Route path="/instrutor/agenda" element={<LazyInstructorSchedulePage />} />
+                  <Route path="/instrutor/disponibilidade" element={<LazyInstructorAvailabilityPage />} />
+                  <Route path="/instrutor/aulas" element={<LazyInstructorLessonLogPage />} />
+                  <Route path="/instrutor/veiculos" element={<LazyInstructorVehiclesPage />} />
+                  <Route path="/instrutor/credenciais" element={<LazyInstructorCredentialsPage />} />
+                  <Route path="/instrutor/financeiro" element={<LazyInstructorFinancePage />} />
+                  <Route path="/instrutor/mensagens" element={<LazyInstructorMessagesPage />} />
+                  <Route path="/instrutor/perfil" element={<LazyInstructorProfilePage />} />
+                </Route>
 
-          {/* Módulo Administrador */}
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/validacao"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminValidationPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/usuarios"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminUsersPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/agendamentos"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminBookingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/pagamentos"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminPaymentsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/denuncias"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminComplaintsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/auditoria"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminAuditPage />
-              </ProtectedRoute>
-            }
-          />
+                {/* Módulo Administrador com AppShell persistente */}
+                <Route element={<PersistentProtectedLayout allowedRoles={['ADMIN']} />}>
+                  <Route path="/admin" element={<LazyAdminDashboardPage />} />
+                  <Route path="/admin/validacao" element={<LazyAdminValidationPage />} />
+                  <Route path="/admin/usuarios" element={<LazyAdminUsersPage />} />
+                  <Route path="/admin/agendamentos" element={<LazyAdminBookingsPage />} />
+                  <Route path="/admin/pagamentos" element={<LazyAdminPaymentsPage />} />
+                  <Route path="/admin/denuncias" element={<LazyAdminComplaintsPage />} />
+                  <Route path="/admin/auditoria" element={<LazyAdminAuditPage />} />
+                </Route>
 
-          <Route path="*" element={<RootRedirect />} />
-            </Routes>
+                <Route path="*" element={<RootRedirect />} />
+              </Routes>
+            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </ToastProvider>

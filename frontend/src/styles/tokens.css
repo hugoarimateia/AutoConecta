@@ -38,10 +38,21 @@
   --radius-xl: 24px;
   --radius-pill: 9999px;
 
-  /* Movimento */
+  /* Movimento — V4.2 Motion Design System */
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 140ms;
-  --dur-base: 190ms;
+  --ease-decelerate: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --motion-instant: 120ms;
+  --motion-fast: 160ms;
+  --motion-base: 220ms;
+  --motion-moderate: 260ms;
+  --motion-shimmer: 1600ms;
+  --motion-shift-xs: 4px;
+  --motion-shift-sm: 6px;
+  --motion-shift-md: 8px;
+  --dur-fast: var(--motion-fast);
+  --dur-base: var(--motion-base);
 
   /* Dimensões de layout */
   --sidebar-width: 248px;
@@ -220,9 +231,4 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur-fast: 0ms;
-    --dur-base: 0ms;
-  }
-}
+/* Reduced motion é tratado por componente em motion.css (Modern Web Guidance) */

@@ -68,18 +68,30 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const setPreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
-    try {
-      if (next === 'system') {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, next);
-      }
-    } catch {
-      // ignore storage errors
-    }
+  const pulseThemeTransition = useCallback(() => {
+    const root = document.documentElement;
+    root.dataset.themeTransitioning = 'true';
+    window.setTimeout(() => {
+      delete root.dataset.themeTransitioning;
+    }, 260);
   }, []);
+
+  const setPreference = useCallback(
+    (next: ThemePreference) => {
+      pulseThemeTransition();
+      setPreferenceState(next);
+      try {
+        if (next === 'system') {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, next);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [pulseThemeTransition]
+  );
 
   const toggleTheme = useCallback(() => {
     const target: ResolvedTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
