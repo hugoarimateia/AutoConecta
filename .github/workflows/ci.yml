@@ -76,8 +76,10 @@ jobs:
       - name: Build completo (backend + frontend)
         run: npm run build
 
-      - name: Testes determinísticos de Rate Limiting
-        run: npm run test:ratelimit
+      - name: Testes determinísticos de Rate Limiting e Rollback Guard
+        run: |
+          npm run test:ratelimit
+          npm run test:rollback-guard
 
       - name: Preparar roles e schema storage simulados no Postgres 17 CI (apenas para SQL/DDL)
         run: |

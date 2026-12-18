@@ -2,6 +2,20 @@
 
 Todas as entregas notáveis da infraestrutura e plataforma ficam documentadas neste arquivo.
 
+## [4.2.0] — 2026-12-18 (Performance, Motion Design System, Estados de UX e Rollback Guard)
+
+### Performance e Arquitetura Frontend
+- **Code Splitting & AppShell Persistente (`frontend/vite.config.ts`, `frontend/src/routes/lazyPages.ts`, `frontend/src/routes/ProtectedRoute.tsx`, `frontend/src/App.tsx`, `frontend/src/components/AppShell.tsx`):** chunking por vendors (`vendor-react`, `vendor-router`) + lazy loading nas 30 rotas reduziu o JS inicial de `453.425 B` para `323.000 B` (`-28,8%` bruto / `-21,1%` gzip), mantendo sidebar e header montados entre sub-rotas autenticadas, com prefetch no *hover*/*focus* e deduplicação de `GET` simultâneos (`frontend/src/services/api.ts`).
+- **Estabilidade visual e carregamento de marca (`BrandLogo.tsx`):** dimensões intrínsecas e carregamento dinâmico de `logo-pill-yellow.webp`; CLS na landing mobile reduzido de `0.1531` para `0.0001` e no login desktop de `0.0607` para `0.0000`.
+
+### Motion Design System & UX States
+- **Tokens e sistema de movimento (`tokens.css`, `motion.css`, `ThemeContext.tsx`):** animações em `transform`/`opacity` sob `prefers-reduced-motion: no-preference`, fades curtos para `reduce`, `<dialog>` top-layer com `@starting-style` + fallback `data-closing` e restauração de foco (`Modal.tsx`, `Drawer.tsx`, `utils/dialogMotion.ts`), além de transição escopada de tema (`260ms`).
+- **Skeletons, Erros e Feedback (`Skeleton.tsx`, `Feedback.tsx`, `ToastContext.tsx`, `Button.tsx`, `utils/errors.ts`, `DataTable.tsx`):** 10+ skeletons contextuais em `25` telas e `BookingChatView`, preservação de dados visíveis com `<RefreshingBar />`, distinção entre falha de rede, sessão `401`, `403` e `5xx` com retry, deduplicação/limite de toasts e correção de logotipo único no desktop em `LoginPage`/`RegisterPage`.
+
+### Segurança Operacional & Qualidade
+- **Trava Cronológica de Rollback (`scripts/lib/release-utils.mjs`, `scripts/rollback-staging.mjs`, `scripts/test-rollback-guard.mjs`, `scripts/validate.mjs`, `.github/workflows/ci.yml`):** bloqueia rollbacks anteriores ao piso pós-rotação (`fd84e065-da41-4e94-b75d-bf05e62c3eba`) ou com cronologia desconhecida (*fail-closed*) sem comparação lexicográfica de UUIDs; validado por `npm run test:rollback-guard` (`6/6`).
+- **Testes E2E & Documentação (`tests/e2e/v4-2-motion-ux.spec.ts`, `docs/MOTION_DESIGN_SYSTEM.md`, `docs/RELATORIO_PERFORMANCE_V4.2.md`, `docs/RELATORIO_V4.2.md`):** suíte Playwright expandida (`20 passed / 0 failed` entre `320px–1920px`), comparativo ANTES/DEPOIS e evidências visuais em `docs/evidencias/ui-ux-v4-2/`.
+
 ## [4.1.3] — 2026-12-17 (CI Real Aprovado no PR #4 e Rotação de Credenciais em Homologação)
 
 ### Segurança e Homologação (`staging`)

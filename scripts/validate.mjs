@@ -244,7 +244,7 @@ function reportChangeScopeAndTestMatrix() {
 
   console.log('\n=== Classificação dos Testes (Validação Executada vs Escopo Integrado) ===');
   console.log(' - Estáticos / Segurança: varredura de segredos, typecheck, build, frontend/dist, audit:all -> EXECUTADO [OK]');
-  console.log(' - Unitários / Determinísticos: npm run test:ratelimit (6 cenários) -> EXECUTADO [OK]');
+  console.log(' - Unitários / Determinísticos: npm run test:ratelimit (6 cenários) + npm run test:rollback-guard (6 cenários) -> EXECUTADO [OK]');
   console.log(' - Empacotamento Workers: wrangler deploy --env staging --dry-run -> EXECUTADO [OK]');
   console.log(
     ` - Integrados (PostgreSQL / API / E2E sem mocks): ${
@@ -279,14 +279,15 @@ function main() {
   runTool('npm', ['run', 'typecheck']);
 
   console.log('\n[VALIDATE 3/6] Executando npm run build + varredura do bundle...');
-  runTool('npm', ['run', 'build']);
+  runTool('npm', ['run', 'build'], { env: { NODE_ENV: 'production' } });
   scanBuiltFrontendBundle();
 
   console.log('\n[VALIDATE 4/6] Executando npm run audit:all...');
   runTool('npm', ['run', 'audit:all']);
 
-  console.log('\n[VALIDATE 5/6] Executando npm run test:ratelimit (testes unitários/determinísticos)...');
+  console.log('\n[VALIDATE 5/6] Executando npm run test:ratelimit e npm run test:rollback-guard (unitários)...');
   runTool('npm', ['run', 'test:ratelimit']);
+  runTool('npm', ['run', 'test:rollback-guard']);
 
   console.log('\n[VALIDATE 6/6] Executando Wrangler dry-run explícito de staging...');
   runTool('wrangler', [
