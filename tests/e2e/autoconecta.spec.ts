@@ -148,7 +148,7 @@ test.describe('AutoConecta — Fluxos Autenticados Completos (Desktop e Mobile)'
     await expect(page.getByRole('heading', { name: /progresso/i })).toBeVisible();
 
     await page.goto('/candidato/avaliacoes');
-    await expect(page.getByRole('heading', { name: /avaliações/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /avaliações/i, level: 1 })).toBeVisible();
 
     await page.goto('/candidato/mensagens');
     await expect(page.getByRole('heading', { name: /mensagens/i })).toBeVisible();
